@@ -206,6 +206,124 @@ accountId     String?              — optionnel : lier à un compte existant
 **Librairie** : `@react-pdf/renderer` (SSR-compatible)
 **Contenu** : résumé KPI, tableau des comptes, tableau des investissements, graphique patrimoine (image PNG via canvas), recommandations
 
+### 7. Suivi des crédits & emprunts
+
+**Objectif** : Visualiser et suivre ses remboursements, capital restant dû, et intégrer les dettes dans le patrimoine net.
+
+**Nouveau modèle Prisma** `Loan` :
+```
+name          String
+lender        String
+initialAmount Float
+remainingAmount Float
+monthlyPayment Float
+interestRate  Float
+startDate     DateTime
+endDate       DateTime
+type          String   // "immobilier" | "consommation" | "auto" | "autre"
+```
+
+**UI** :
+- Section "Crédits" dans la page Finances (nouvel onglet)
+- Barre de progression du remboursement (capital remboursé vs restant)
+- Tableau d'amortissement simplifié (mois, mensualité, capital, intérêts, restant)
+- Dans le dashboard : afficher **Patrimoine brut − Dettes = Patrimoine net réel**
+
+---
+
+### 8. Immobilier
+
+**Objectif** : Ajouter et valoriser ses biens immobiliers dans le patrimoine.
+
+**Nouveau modèle Prisma** `RealEstate` :
+```
+name          String
+type          String   // "residence_principale" | "locatif" | "sci"
+purchasePrice Float
+currentValue  Float
+purchaseDate  DateTime
+surface       Float?
+address       String?
+loanId        String?  // lien optionnel vers un Loan
+monthlyRent   Float?   // si locatif
+monthlyCharges Float?
+```
+
+**UI** :
+- Page ou section dédiée avec carte par bien
+- Calcul automatique : plus-value latente, rendement locatif brut/net
+- Intégration dans le donut patrimoine (nouvelle classe "Immobilier")
+- Badge "Résidence principale" (non soumise à l'IFI sous seuil)
+
+---
+
+### 9. Calendrier de dividendes
+
+**Objectif** : Visualiser les dividendes attendus et reçus mois par mois.
+
+**UI** :
+- Vue calendrier (12 mois) avec montants estimés par mois basés sur les holdings
+- Section "Dividendes reçus" dans la page Finances (transactions de type "dividende")
+- Estimation annuelle totale basée sur le yield moyen des actifs détenus
+- API : récupérer le dividend yield via Yahoo Finance (`summaryDetail.dividendYield`)
+
+---
+
+### 10. Simulation retraite
+
+**Objectif** : Projeter son patrimoine à la retraite et visualiser la trajectoire.
+
+**UI** :
+- Formulaire : âge actuel, âge cible retraite, taux d'épargne mensuel, rendement annuel estimé
+- Courbe de projection interactive (Recharts AreaChart) sur N années
+- Comparaison : "avec votre rythme actuel" vs "objectif cible"
+- Calcul du revenu mensuel généré par le patrimoine à la retraite (règle des 4%)
+- Intégration dans la page Simulateur (nouvel onglet à côté du simulateur immobilier)
+
+---
+
+### 11. Alertes de prix
+
+**Objectif** : Être notifié dans l'app quand un actif franchit un seuil.
+
+**Nouveau modèle Prisma** `PriceAlert` :
+```
+holdingId     String
+symbol        String
+targetPrice   Float
+direction     String   // "above" | "below"
+triggered     Boolean  @default(false)
+triggeredAt   DateTime?
+```
+
+**UI** :
+- Bouton "Ajouter une alerte" sur chaque ligne holding (icône cloche)
+- Badge rouge dans la sidebar et sur la page investissements si alerte déclenchée
+- Les alertes sont vérifiées à chaque refresh des cours (page investissements)
+
+---
+
+### 12. Recherche globale (Cmd+K)
+
+**Objectif** : Trouver instantanément n'importe quelle transaction, actif ou compte.
+
+**UI** :
+- Dialog ouvert par `Cmd+K` / `Ctrl+K`
+- Recherche full-text sur : transactions (description, montant, catégorie), holdings (symbole, nom), comptes
+- Résultats groupés par type avec icône
+- Clic → navigation directe vers la page concernée
+
+---
+
+### 13. Détection automatique des récurrents
+
+**Objectif** : Analyser l'historique pour détecter les transactions récurrentes et proposer de les enregistrer.
+
+**Logique** :
+- Grouper les transactions par libellé similaire (distance de Levenshtein < 3)
+- Si même montant ± 5% et fréquence régulière (mensuelle, hebdo) → suggérer comme récurrent
+- UI : section "Récurrents détectés" dans l'onglet Récurrents avec bouton "Confirmer"
+
 ---
 
 ## Règles de développement
