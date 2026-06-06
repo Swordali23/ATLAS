@@ -1,0 +1,147 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+// ─── FINANCES ────────────────────────────────────────────────────────────────
+
+model Account {
+  id                    String                 @id @default(cuid())
+  name                  String
+  type                  String                 // "checking" | "savings" | "credit" | "cash"
+  balance               Float                  @default(0)
+  currency              String                 @default("EUR")
+  color                 String                 @default("#6366f1")
+  icon                  String                 @default("wallet")
+  isArchived            Boolean                @default(false)
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  transactions          Transaction[]    @relation("TransactionFrom")
+  recurringTransactions RecurringTransaction[]
+  savingsGoals          SavingsGoal[]
+}
+
+model Transaction {
+  id            String   @id @default(cuid())
+  accountId     String
+  account       Account  @relation("TransactionFrom", fields: [accountId], references: [id], onDelete: Cascade)
+  toAccountId   String?  // for type="transfer": destination account
+  type          String   // "income" | "expense" | "transfer"
+  amount        Float
+  description   String
+  category      String
+  date          DateTime
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model BudgetCategory {
+  id           String   @id @default(cuid())
+  name         String
+  monthlyLimit Float
+  color        String   @default("#6366f1")
+  icon         String   @default("tag")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model RecurringTransaction {
+  id          String    @id @default(cuid())
+  accountId   String
+  account     Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  type        String    // "income" | "expense"
+  amount      Float
+  description String
+  category    String?
+  frequency   String    // "daily" | "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly"
+  startDate   DateTime
+  nextDue     DateTime
+  lastApplied DateTime?
+  isActive    Boolean   @default(true)
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+// ─── INVESTISSEMENTS ─────────────────────────────────────────────────────────
+
+model Portfolio {
+  id           String        @id @default(cuid())
+  name         String
+  type         String        // "PEA" | "CTO" | "CRYPTO" | "EPARGNE" | "ASSURANCE_VIE" | "OTHER"
+  description  String?
+  currency     String        @default("EUR")
+  color        String        @default("#10b981")
+  isArchived   Boolean       @default(false)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  holdings     Holding[]
+  transactions InvestmentTransaction[]
+  assuranceVie AssuranceVie?
+}
+
+model SavingsGoal {
+  id            String    @id @default(cuid())
+  name          String
+  targetAmount  Float
+  currentAmount Float     @default(0)
+  deadline      DateTime?
+  color         String    @default("#6366f1")
+  icon          String    @default("target")
+  accountId     String?
+  account       Account?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model AssuranceVie {
+  id              String    @id @default(cuid())
+  portfolioId     String    @unique
+  portfolio       Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  assureur        String
+  dateOuverture   DateTime
+  versementsTotal Float     @default(0)
+  valeurRachat    Float     @default(0)
+  tauxRendement   Float?
+  typeFond        String    @default("mixte") // "euros" | "UC" | "mixte"
+  fraisGestion    Float     @default(0.8)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Holding {
+  id           String    @id @default(cuid())
+  portfolioId  String
+  portfolio    Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  symbol       String    // ticker ex: "AIR.PA", "BTC-EUR", "MC.PA"
+  name         String    // nom lisible ex: "Air Liquide", "Bitcoin"
+  quantity     Float
+  averagePrice Float
+  currency     String    @default("EUR")
+  assetType    String    // "stock" | "etf" | "crypto" | "bond" | "other"
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([portfolioId, symbol])
+}
+
+model InvestmentTransaction {
+  id          String    @id @default(cuid())
+  portfolioId String
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  symbol      String
+  name        String
+  type        String    // "buy" | "sell" | "dividend" | "coupon"
+  quantity    Float
+  price       Float
+  fees        Float     @default(0)
+  date        DateTime
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
