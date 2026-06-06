@@ -360,7 +360,7 @@ export function PatrimoineReport({ data }: { data: ReportData }) {
 
         {/* ── Footer ── */}
         <View style={styles.footer} fixed>
-          <Text style={styles.footerText}>App Gestion Finances & Investissements</Text>
+          <Text style={styles.footerText}>Atlas · Gestion Finances & Investissements</Text>
           <Text style={styles.footerText}>Document confidentiel · {generatedAt}</Text>
         </View>
 

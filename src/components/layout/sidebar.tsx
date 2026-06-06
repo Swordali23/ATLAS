@@ -69,7 +69,7 @@ export function Sidebar() {
           <BarChart3 className="h-4 w-4 text-white" />
         </div>
         <div>
-          <p className="text-sm font-semibold">FinTrack</p>
+          <p className="text-sm font-semibold">Atlas</p>
           <p className="text-xs text-white/50">Gestion Finances</p>
         </div>
       </div>

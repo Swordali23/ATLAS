@@ -104,7 +104,7 @@ export default function SettingsPage() {
       setImportResult({ counts });
       loadAll();
     } catch {
-      toast.error("Erreur lors de l'import — vérifiez que le fichier est un backup FinTrack valide");
+      toast.error("Erreur lors de l'import — vérifiez que le fichier est un backup Atlas valide");
     } finally {
       setImporting(false);
     }
@@ -248,7 +248,7 @@ export default function SettingsPage() {
             <div>
               <p className="text-sm font-medium">Restaurer une sauvegarde</p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Importe un fichier JSON FinTrack — les données existantes sont conservées (ajout uniquement)
+                Importe un fichier JSON Atlas — les données existantes sont conservées (ajout uniquement)
               </p>
             </div>
             <label className="cursor-pointer">

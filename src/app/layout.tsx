@@ -5,7 +5,7 @@ import { ThemeProvider } from "@/components/layout/theme-provider";
 import { Toaster } from "sonner";
 
 export const metadata: Metadata = {
-  title: "FinTrack - Gestion Finances & Investissements",
+  title: "Atlas - Gestion Finances & Investissements",
   description: "Suivez vos finances personnelles et vos investissements",
 };
 
