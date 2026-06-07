@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
-  Wallet, TrendingUp, TrendingDown, ArrowUpCircle, ArrowDownCircle, PiggyBank, Plus, Pencil, Trash2, RepeatIcon, ArrowRight, Check,
+  Wallet, TrendingUp, TrendingDown, ArrowUpCircle, ArrowDownCircle, PiggyBank, Plus, Pencil, Trash2, RepeatIcon, ArrowRight, Check, Eye, EyeOff,
 } from "lucide-react";
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { usePrivacyMode } from "@/hooks/use-privacy-mode";
 import { GoalDialog } from "@/components/finances/goal-dialog";
 import { DownloadPDFButton } from "@/components/pdf/download-button";
 
@@ -89,6 +90,10 @@ export default function DashboardPage() {
   const [quickDepositGoalId, setQuickDepositGoalId]   = useState<string | null>(null);
   const [quickDepositAmt, setQuickDepositAmt]         = useState("");
   const [loading, setLoading] = useState(true);
+  const { privacy, toggle: togglePrivacy } = usePrivacyMode();
+
+  const fmt = (v: number) => privacy ? "••••" : formatCurrency(v);
+  const fmtTooltip = (value: unknown) => typeof value === "number" ? fmt(value) : String(value);
 
   const now = new Date();
 
@@ -289,22 +294,33 @@ export default function DashboardPage() {
         <div>
           <p className="text-sm text-muted-foreground font-medium uppercase tracking-wide">Patrimoine net</p>
           <div className="flex items-end gap-3 mt-1">
-            <h1 className="text-4xl font-bold tabular-nums">{formatCurrency(totalPatrimoine)}</h1>
+            <h1 className="text-4xl font-bold tabular-nums">{fmt(totalPatrimoine)}</h1>
             {patrimoineChangePct !== null && (
               <div className={`flex items-center gap-1 mb-1 text-sm font-semibold ${
                 patrimoineChange >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"
               }`}>
                 {patrimoineChange >= 0 ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
-                <span>{patrimoineChange >= 0 ? "+" : ""}{formatCurrency(patrimoineChange)}</span>
+                <span>{patrimoineChange >= 0 ? "+" : ""}{fmt(patrimoineChange)}</span>
                 <span className="opacity-70 font-normal">({patrimoineChange >= 0 ? "+" : ""}{Math.round(patrimoineChangePct)}% ce mois)</span>
               </div>
             )}
           </div>
           <p className="text-muted-foreground text-xs mt-1">
-            {formatCurrency(stats.totalBalance)} en liquidités · {formatCurrency(stats.totalInvested)} investis
+            {fmt(stats.totalBalance)} en liquidités · {fmt(stats.totalInvested)} investis
           </p>
         </div>
-        <DownloadPDFButton />
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={togglePrivacy}
+            title={privacy ? "Afficher les montants" : "Masquer les montants"}
+            className="text-muted-foreground"
+          >
+            {privacy ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </Button>
+          <DownloadPDFButton />
+        </div>
       </div>
 
       {/* KPI cards */}
@@ -340,7 +356,7 @@ export default function DashboardPage() {
                 <p className="text-xs text-muted-foreground">{card.label}</p>
                 <div className={`${card.color} opacity-70`}>{card.icon}</div>
               </div>
-              <p className={`text-xl font-bold ${card.color}`}>{formatCurrency(card.value)}</p>
+              <p className={`text-xl font-bold ${card.color}`}>{fmt(card.value)}</p>
               {card.sub && (
                 <p className={`text-xs mt-1 ${
                   card.trendOk === null ? "text-muted-foreground"
@@ -361,7 +377,7 @@ export default function DashboardPage() {
           <div className="flex items-center justify-between">
             <CardTitle className="text-base">Patrimoine total (12 mois)</CardTitle>
             <div className="flex items-center gap-4 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded bg-primary inline-block" /> Total : {formatCurrency(totalPatrimoine)}</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded bg-primary inline-block" /> Total : {fmt(totalPatrimoine)}</span>
               <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded bg-blue-400 inline-block" /> Comptes</span>
               <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded bg-emerald-500 inline-block" /> Investi</span>
             </div>
@@ -386,10 +402,10 @@ export default function DashboardPage() {
               </defs>
               <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
               <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-              <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `${Math.round(v / 1000)}k€`} />
+              <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => privacy ? "" : `${Math.round(v / 1000)}k€`} />
               <Tooltip
                 formatter={(value, name) => [
-                  typeof value === "number" ? formatCurrency(value) : String(value),
+                  fmtTooltip(value),
                   name === "total" ? "Patrimoine total" : name === "comptes" ? "Comptes" : "Investissements",
                 ]}
                 contentStyle={{ backgroundColor: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: "8px" }}
@@ -423,9 +439,9 @@ export default function DashboardPage() {
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                 <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `${v}€`} />
+                <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => privacy ? "" : `${v}€`} />
                 <Tooltip
-                  formatter={(value) => typeof value === "number" ? formatCurrency(value) : String(value)}
+                  formatter={(value) => fmtTooltip(value)}
                   contentStyle={{ backgroundColor: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: "8px" }}
                 />
                 <Area type="monotone" dataKey="revenus"  stroke="#10b981" strokeWidth={2} fill="url(#colorRevenus)" />
@@ -449,7 +465,7 @@ export default function DashboardPage() {
                     <Pie data={categoryData} cx="50%" cy="50%" innerRadius={40} outerRadius={70} paddingAngle={2} dataKey="value">
                       {categoryData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                     </Pie>
-                    <Tooltip formatter={(v) => typeof v === "number" ? formatCurrency(v) : String(v)} />
+                    <Tooltip formatter={(v) => fmtTooltip(v)} />
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="space-y-1.5 mt-2">
@@ -459,7 +475,7 @@ export default function DashboardPage() {
                         <div className="h-2 w-2 rounded-full" style={{ backgroundColor: COLORS[i % COLORS.length] }} />
                         <span className="text-muted-foreground">{cat.name}</span>
                       </div>
-                      <span className="font-medium">{formatCurrency(cat.value)}</span>
+                      <span className="font-medium">{fmt(cat.value)}</span>
                     </div>
                   ))}
                 </div>
@@ -541,14 +557,14 @@ export default function DashboardPage() {
                           style={{ width: `${pct}%`, backgroundColor: goal.color }} />
                       </div>
                       <div className="flex items-center justify-between text-xs">
-                        <span className="text-muted-foreground">{formatCurrency(effective)} / {formatCurrency(goal.targetAmount)}</span>
+                        <span className="text-muted-foreground">{fmt(effective)} / {fmt(goal.targetAmount)}</span>
                         <span className="font-semibold" style={{ color: goal.color }}>{Math.round(pct)}%</span>
                       </div>
                       {pct < 100 && (
                         <p className="text-xs text-muted-foreground">
                           {monthsToGoal !== null
                             ? `Atteint dans ≈ ${monthsToGoal} mois à votre rythme actuel`
-                            : deadlineLabel ? `Échéance : ${deadlineLabel}` : `Il manque ${formatCurrency(remaining)}`}
+                            : deadlineLabel ? `Échéance : ${deadlineLabel}` : `Il manque ${fmt(remaining)}`}
                         </p>
                       )}
                       {pct >= 100 && (
@@ -600,7 +616,7 @@ export default function DashboardPage() {
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-sm font-medium">{alert.name}</span>
                       <span className={`text-xs font-semibold ${isOver ? "text-red-500" : "text-amber-500"}`}>
-                        {formatCurrency(alert.spent)} / {formatCurrency(alert.limit)}
+                        {fmt(alert.spent)} / {fmt(alert.limit)}
                         {" "}<span className="opacity-70">({Math.round(alert.pct)}%)</span>
                       </span>
                     </div>
@@ -612,7 +628,7 @@ export default function DashboardPage() {
                     </div>
                     {isOver && (
                       <p className="text-xs text-red-500 mt-0.5">
-                        Dépassement de {formatCurrency(alert.spent - alert.limit)}
+                        Dépassement de {fmt(alert.spent - alert.limit)}
                       </p>
                     )}
                   </div>
@@ -653,7 +669,7 @@ export default function DashboardPage() {
                         {isOverdue ? `En retard (J+${Math.abs(daysLeft)})` : isDueToday ? "Aujourd'hui" : `J-${daysLeft}`}
                       </span>
                       <span className={`text-sm font-semibold ${r.type === "income" ? "text-emerald-600" : "text-red-500"}`}>
-                        {r.type === "income" ? "+" : "-"}{formatCurrency(r.amount)}
+                        {r.type === "income" ? "+" : "-"}{fmt(r.amount)}
                       </span>
                     </div>
                   </div>
@@ -708,7 +724,7 @@ export default function DashboardPage() {
                     : tx.type === "transfer" ? "text-blue-500"
                     : "text-red-500"
                   }`}>
-                    {tx.type === "income" ? "+" : tx.type === "transfer" ? "" : "-"}{formatCurrency(tx.amount)}
+                    {tx.type === "income" ? "+" : tx.type === "transfer" ? "" : "-"}{fmt(tx.amount)}
                   </span>
                 </div>
               ))}
