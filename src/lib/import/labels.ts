@@ -12,7 +12,7 @@ const MONTHS = "jan(?:v|vier)?|fev(?:r|rier)?|mars?|avr(?:il)?|mai|juin|juil(?:l
 // Préfixes techniques des banques, du plus long au plus court.
 const PREFIXES = [
   /^(?:card transaction of [\d.,]+ [a-z]{3} issued by|sent money to|received money from)\b/i, // Wise
-  /^(?:paiement|achat|facture|operation|retrait|avoir|annulation)?\s*(?:par\s+)?(?:carte|cb|c\.b\.)(?:\s+bancaire)?(?:\s+(?:n°?|no)?\s*[x*\d]{4,})?(?:\s+(?:du|le)(?=\s+\d))?\b/i,
+  /^(?:paiement|achat|facture|operation|retrait|avoir|annulation|remboursement|rembt?|credit)?\s*(?:par\s+)?(?:carte|cb|c\.b\.)(?:\s+bancaire)?(?:\s+(?:n°?|no)?\s*[x*\d]{4,})?(?:\s+(?:du|le)(?=\s+\d))?\b/i,
   /^(?:prlv|prelevement|prélèvement|prelvt)(?:\s+(?:sepa|europeen|européen|recu|reçu|emis|émis|recurrent|core))*(?:\s+(?:de|en faveur de))?\b/i,
   /^(?:virement|vir|virt)(?:\s+(?:sepa|inst|instantane|instantané|permanent|perm|recu|reçu|emis|émis|web|europeen|européen|externe|en faveur de|en votre faveur|de|pour|vers))*\b/i,
   /^(?:paiement|achat)(?:\s+(?:sans contact|internet|psc|en ligne))*\b/i,
@@ -72,7 +72,12 @@ function toTitle(s: string): string {
 const STOP = new Set([
   "sarl", "sas", "sa", "eurl", "sasu", "ste", "societe", "france", "fr", "paris", "le", "la", "les", "de", "du", "des",
   "au", "aux", "et", "the", "mr", "mme", "mlle", "com", "www", "eu", "carte", "cb", "sepa", "vir", "prlv", "par", "chez",
+  // « Loyer novembre » et « loyer décembre » sont le même loyer.
+  "janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre",
 ]);
+
+/** Nom d'un marchand sur plusieurs mois : « Loyer Novembre 2026 » → « Loyer ». */
+export const withoutMonth = (name: string) => name.replace(/(?<=\S)\s+(?:de\s+|d['’])?(?:janvier|f[ée]vrier|avril|juin|juillet|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre)(?:\s+20\d{2})?(?=\s|$)/gi, "");
 
 const GENERIC = /^(remise |emis |remise de )?(cheques?|chq|virement|vir|virement recu|virement emis|prelevement|prlv|retrait|retrait dab|paiement|carte|depot|versement)$/;
 /** « Chèque » ou « Virement » tout court : trop vague pour en tirer une règle. */

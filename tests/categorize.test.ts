@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categorize } from "@/lib/categorize";
+import { categorize, refundCategory } from "@/lib/categorize";
 import { DEFAULT_CATEGORIES } from "@/lib/categories";
 
 const cat = (l: string, k: "expense" | "income" = "expense") => categorize(l, k).category;
@@ -28,4 +28,12 @@ describe("catégories automatiques", () => {
     const keys = DEFAULT_CATEGORIES.map((c) => c.kind + c.name);
     expect(new Set(keys).size).toBe(keys.length);
   });
+});
+
+it("reconnaît l’avoir d’un magasin comme un remboursement", () => {
+  const known = new Set(["Sport", "Shopping", "Vêtements", "Transport", "Autre"]);
+  expect(refundCategory("AVOIR CARTE 12/12/26 DECATHLON LYON", { known })).toBe("Sport");
+  expect(refundCategory("ANNULATION CB SNCF 12/12", { known })).toBe("Transport");
+  // Salaire, mutuelle ou magasin inconnu : rien à deviner.
+  for (const l of ["VIR SEPA DECATHLON SALAIRE", "REMBOURSEMENT CPAM", "AVOIR ZZQQ", "CREDIT IMMOBILIER"]) expect(refundCategory(l, { known })).toBeNull();
 });

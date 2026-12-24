@@ -1,5 +1,5 @@
 import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthStart, type Day, type Month } from "@/lib/dates";
-import { cleanLabel, merchantKey } from "@/lib/import/labels";
+import { cleanLabel, merchantKey, withoutMonth } from "@/lib/import/labels";
 import { round2, sum } from "@/lib/money";
 
 export interface ReportTx { id: string; date: Day; type: string; amount: number; category: string; description: string; accountId?: string; splitId?: string | null }
@@ -75,7 +75,7 @@ export function topMerchants(txs: ReportTx[], isNeutral: NeutralLookup, limit = 
   for (const t of txs) {
     if (t.type !== "expense" || isNeutral(t.category, t.type)) continue;
     const key = merchantKey(t.description);
-    const m = map.get(key) ?? { key, name: cleanLabel(t.description), total: 0, count: 0, category: t.category };
+    const m = map.get(key) ?? { key, name: withoutMonth(cleanLabel(t.description)), total: 0, count: 0, category: t.category };
     m.total = round2(m.total + t.amount);
     if (!t.splitId || !splits.has(t.splitId)) m.count++;
     if (t.splitId) splits.add(t.splitId);

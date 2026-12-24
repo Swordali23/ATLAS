@@ -68,7 +68,7 @@ function RemoveCategory({ category, kind, count, onClose }: { category: { id: st
   const run = async () => { setPending(true); try { await save("DELETE", `/api/categories/${category.id}?moveTo=${encodeURIComponent(target)}`); toast.success(`Catégorie « ${category.name} » supprimée`); onClose(true); } catch (e) { toast.error(errorMessage(e)); setPending(false); } };
   return (
     <Dialog open onOpenChange={() => onClose(false)} title={`Supprimer « ${category.name} » ?`} className="sm:max-w-md">
-      <DialogBody>{count > 0 ? <Field label={`Où ranger ${count < 2 ? "son opération" : `ses ${plural(count, "opération")}`} ?`}><Select value={target} onChange={setTarget} options={of(kind).filter((c) => c.id !== category.id).map((c) => ({ value: c.name, label: c.name }))} /></Field> : <p className="text-muted">Aucune opération n’utilise cette catégorie. Son budget sera supprimé.</p>}</DialogBody>
+      <DialogBody>{count > 0 ? <Field label={`Où ranger ${count < 2 ? "son opération" : `ses ${plural(count, "opération")}`} ?`} hint="Son budget, s’il y en a un, sera supprimé."><Select value={target} onChange={setTarget} options={of(kind).filter((c) => c.id !== category.id).map((c) => ({ value: c.name, label: c.name }))} /></Field> : <p className="text-muted">Aucune opération n’utilise cette catégorie. Son budget sera supprimé.</p>}</DialogBody>
       <DialogFooter><Button variant="secondary" onClick={() => onClose(false)}>Annuler</Button><Button variant="danger" pending={pending} onClick={run}>Supprimer</Button></DialogFooter>
     </Dialog>
   );

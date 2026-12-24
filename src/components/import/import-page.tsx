@@ -49,13 +49,13 @@ export function ImportPage() {
   const prepare = async (loaded: Loaded[], accountId: string, keep: Row[] = []) => {
     const all = loaded.flatMap((l) => l.statement.rows);
     if (!all.length) { setRows(null); return; }
-    const info = await api<Pick<Row, "description" | "category" | "duplicate" | "similar">[] & { source: Row["guessed"] }[]>("POST", "/api/import/preview", { accountId: accountId === NEW ? null : accountId, rows: all.map(({ date, label, details, amount }) => ({ date, label, details, amount })) });
+    const info = await api<Pick<Row, "description" | "category" | "duplicate" | "similar" | "refund">[] & { source: Row["guessed"] }[]>("POST", "/api/import/preview", { accountId: accountId === NEW ? null : accountId, rows: all.map(({ date, label, details, amount }) => ({ date, label, details, amount })) });
     // Même relevé, autre compte : les corrections déjà faites restent.
     const same = keep.length === all.length;
     setRows(all.map((r, i) => {
       const old = same ? keep[i] : undefined, auto = !info[i].duplicate && !info[i].similar;
       const chosen = old && old.include !== (!old.duplicate && !old.similar);
-      return { ...r, description: old?.edited ? old.description : info[i].description, category: old?.edited ? old.category : info[i].category, edited: old?.edited, refund: old?.refund, guessed: info[i].source, duplicate: info[i].duplicate, similar: info[i].similar, include: chosen ? old.include : auto };
+      return { ...r, description: old?.edited ? old.description : info[i].description, category: old?.edited ? old.category : info[i].category, edited: old?.edited, refund: old?.edited ? old.refund : info[i].refund, guessed: info[i].source, duplicate: info[i].duplicate, similar: info[i].similar, include: chosen ? old.include : auto };
     }));
   };
 
