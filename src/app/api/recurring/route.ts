@@ -11,12 +11,12 @@ const include = { account: { select: { name: true, color: true, currency: true }
 export const GET = route(async () => {
   const [items, txs, dismissed, isNeutral] = await Promise.all([
     prisma.recurringTransaction.findMany({ include, orderBy: { nextDue: "asc" } }),
-    prisma.transaction.findMany({ where: { date: { gte: toDate(monthStart(addMonths(today().slice(0, 7), -14))) }, type: { in: ["income", "expense"] }, refund: false } }),
+    prisma.transaction.findMany({ where: { date: { gte: toDate(monthStart(addMonths(today().slice(0, 7), -14))) }, type: { in: ["income", "expense"] } } }),
     prisma.setting.findUnique({ where: { key: "recurring:dismissed" } }), neutralLookup(),
   ]);
   const hidden = new Set<string>(dismissed ? JSON.parse(dismissed.value) : []);
   const known = new Set(items.map((i) => `${i.type}:${merchantKey(i.description)}`));
-  const detected = detectRecurring(txs.map((t) => ({ ...t, date: toDay(t.date) })), today())
+  const detected = detectRecurring(txs.filter((t) => !t.refund).map((t) => ({ ...t, date: toDay(t.date) })), today())
     .filter((d) => !hidden.has(d.key) && !known.has(d.key) && isNeutral(d.category, d.type) !== true);
   // Dernier paiement retrouvé dans les opérations, pour ne pas compter deux fois une échéance déjà passée.
   const seen = new Map<string, string>();

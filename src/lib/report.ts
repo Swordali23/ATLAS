@@ -40,8 +40,9 @@ export function byCategory(txs: ReportTx[], type: "expense" | "income", isNeutra
     c.total += t.amount; c.count++;
     map.set(t.category, c);
   }
-  const all = sum([...map.values()].map((c) => c.total));
-  return [...map].map(([name, c]) => ({ name, total: round2(c.total), count: c.count, share: all ? c.total / all : 0 })).sort((a, b) => b.total - a.total);
+  // Une catégorie remboursée au-delà de ses dépenses est négative : elle ne pèse pas dans les parts.
+  const all = sum([...map.values()].map((c) => Math.max(0, c.total)));
+  return [...map].map(([name, c]) => ({ name, total: round2(c.total), count: c.count, share: all ? Math.max(0, c.total) / all : 0 })).sort((a, b) => b.total - a.total);
 }
 
 export function topMerchants(txs: ReportTx[], isNeutral: NeutralLookup, limit = 8): MerchantTotal[] {

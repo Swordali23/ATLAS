@@ -65,6 +65,9 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
     // Déjà arrivé plusieurs fois avant : c'est une habitude, pas une erreur.
     if (repeats.filter((r) => r[r.length - 1].date < from).length >= 2) continue;
     for (const r of repeats.filter((x) => x[x.length - 1].date >= from)) {
+      // L'un des deux a déjà été rendu.
+      const back = net.filter((t) => t.amount === -r[0].amount && t.date >= r[0].date && daysBetween(r[0].date, t.date) <= 60 && merchantKey(t.description) === key).length;
+      if (r.length - back < 2) continue;
       const days = [...new Set(r.map((t) => formatDayShort(t.date)))];
       list.push({ id: `double:${r.map((t) => t.id).sort().join(",")}`, group: "verify", title: `${cleanLabel(r[0].description)} : ${TIMES[r.length] ?? r.length} fois le même montant`, text: `Payé ou saisi en double ? {0} ${days.length === 1 ? `le ${days[0]}` : listNames(days.map((d) => `le ${d}`))}`, amounts: [r[0].amount], href: link({ q: key }, r[0].date >= from), action: "Voir les opérations" });
     }
@@ -105,7 +108,7 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
   }
 
   // 5. Pistes d'économies.
-  const fees = inside.filter((t) => t.category === names.fees);
+  const fees = net.filter((t) => t.date >= from && t.category === names.fees);
   if (sum(fees.map((t) => t.amount)) >= 1) list.push({ id: `fees:${from}:${to}`, group: "save", title: "Frais bancaires", text: `{0} sur cette période, en ${fees.length} opération${fees.length > 1 ? "s" : ""}. Demandez à votre banque à quoi ils correspondent : certains se négocient.`, amounts: [sum(fees.map((t) => t.amount))], href: link({ categorie: names.fees! }), action: "Voir le détail" });
   const cost = (d: Detected) => monthlyCost(d.amount, d.frequency);
   const label = (d: Detected) => cleanLabel(d.description);

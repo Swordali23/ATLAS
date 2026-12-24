@@ -211,5 +211,9 @@ describe("remboursements", () => {
     expect(c.map((x) => [x.name, x.total])).toEqual([["Alimentation", 60], ["Shopping", 50]]);
     expect(byCategory(list, "income", none).map((x) => x.name)).toEqual(["Salaire"]);
   });
+  it("une catégorie plus remboursée que dépensée ne fausse pas les parts", () => {
+    const c = byCategory([row("expense", 100, "Alimentation"), row("income", 80, "Santé", true)], "expense", none);
+    expect(c.map((x) => [x.name, x.total, x.share])).toEqual([["Alimentation", 100, 1], ["Santé", -80, 0]]);
+  });
   it("une dépense marquée par erreur reste une dépense", () => expect(row("expense", 10, "Shopping", true)).toMatchObject({ type: "expense", amount: 10 }));
 });

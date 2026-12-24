@@ -104,7 +104,10 @@ describe("catégorie, frais et petits achats", () => {
   it("un achat remboursé ne fait pas dépasser sa catégorie, et n'est pas un paiement en double", () => {
     const base = months.slice(0, 6).map((m) => tx(`${m}-03`, `Marche ${m}`, 200));
     expect(kinds([...base, tx("2026-11-03", "Traiteur Exemple", 330), tx("2026-11-20", "Traiteur Exemple", -200)])).toEqual([]);
-    expect(kinds([tx("2026-11-12", "Boutique Exemple", 48.5), tx("2026-11-13", "Boutique Exemple", -48.5)])).toEqual([]);
+    const twice = [tx("2026-11-12", "Boutique Exemple", 48.5), tx("2026-11-13", "Boutique Exemple", 48.5)];
+    expect(kinds(twice)).toEqual(["double"]);
+    expect(kinds([...twice, tx("2026-11-18", "Boutique Exemple", -48.5)])).toEqual([]);
+    expect(kinds([tx("2026-11-03", "Commission", 24, "Frais bancaires"), tx("2026-11-06", "Commission", -24, "Frais bancaires")])).toEqual([]);
   });
   it("ne compte pas un mois jamais importé comme un mois à zéro", () => {
     const base = ["2026-05", "2026-10"].map((m) => tx(`${m}-03`, `Marche ${m}`, 200));

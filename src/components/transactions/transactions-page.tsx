@@ -18,7 +18,7 @@ import { Input, Select } from "@/components/ui/fields";
 import { errorMessage, save, useApi } from "@/lib/client";
 import { formatDayHeading, formatMonth, formatPeriod, monthEnd, monthOf, monthStart } from "@/lib/dates";
 import { sum } from "@/lib/money";
-import type { Trend } from "@/lib/report";
+import { asSpending, type Trend } from "@/lib/report";
 import { plural } from "@/lib/text";
 import type { TxDto } from "@/lib/server/queries";
 import type { AccountDto } from "@/lib/server/wealth";
@@ -101,7 +101,7 @@ export function TransactionsPage() {
             )}
           </div>
           <div className="px-2 pb-3">
-            {days.map(([day, list]) => { const spent = sum(list.filter((t) => t.type === "expense").map((t) => t.amount)); return (
+            {days.map(([day, list]) => { const spent = sum(list.map(asSpending).filter((t) => t.type === "expense").map((t) => t.amount)); return (
               <section key={day}><h2 className="flex justify-between px-3 pb-1 pt-4 font-sans text-sm font-medium text-muted"><span>{formatDayHeading(day)}</span>{list.length > 1 && spent > 0 && <Money value={-spent} sign />}</h2>
                 <ul>{list.map((t) => <TransactionRow key={t.id} tx={t} accounts={accountNames} selected={selected.has(t.id)} onSelect={(v) => setSelected((s) => { const n = new Set(s); if (v) n.add(t.id); else n.delete(t.id); return n; })} />)}</ul></section>); })}
             {data.hasMore && size < MAX && <More busy={isLoading} onMore={() => setSize((s) => Math.min(MAX, s + 200))} />}

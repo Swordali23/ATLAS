@@ -30,7 +30,8 @@ export function CategoryPicker({ kind, value, onChange, trigger, className, comp
   const [q, setQ] = React.useState("");
   const { of, all, find } = useCategories();
   const current = find(value, refund ? "expense" : kind);
-  const exact = all.some((c) => (c.kind === kind || refund !== undefined) && c.name.toLowerCase() === q.trim().toLowerCase());
+  const refundable = kind === "income" && refund !== undefined ? of("expense").filter((c) => !c.isNeutral) : [];
+  const exact = [...all.filter((c) => c.kind === kind), ...refundable].some((c) => c.name.toLowerCase() === q.trim().toLowerCase());
   const pick = (name: string, back = false) => { setOpen(false); setQ(""); if (name !== value || back !== !!refund) onChange(name, back); };
   const line = (c: CategoryDto, back = false) => (
     <Command.Item key={c.id} value={back ? `rembourse ${c.name}` : c.name} onSelect={() => pick(c.name, back)} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 data-[selected=true]:bg-sunken">
@@ -57,7 +58,7 @@ export function CategoryPicker({ kind, value, onChange, trigger, className, comp
         <div className="border-b border-line p-2"><Command.Input value={q} onValueChange={setQ} placeholder="Chercher ou créer…" aria-label="Chercher ou créer une catégorie" className="h-9 w-full rounded-lg bg-sunken px-3 outline-none placeholder:text-muted" /></div>
         <Command.List className="max-h-72 overflow-y-auto p-1">
           {of(kind).map((c) => line(c))}
-          {kind === "income" && refund !== undefined && <Command.Group heading="Rembourse une dépense" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-sm [&_[cmdk-group-heading]]:text-muted">{of("expense").filter((c) => !c.isNeutral).map((c) => line(c, true))}</Command.Group>}
+          {refundable.length > 0 && <Command.Group heading="Rembourse une dépense" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-sm [&_[cmdk-group-heading]]:text-muted">{refundable.map((c) => line(c, true))}</Command.Group>}
           {q.trim().length > 1 && !exact && <Command.Item forceMount value={`créer ${q}`} onSelect={create} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-primary data-[selected=true]:bg-primary-soft"><Plus className="size-4" />Créer « {q.trim()} »</Command.Item>}
         </Command.List>
       </Command>

@@ -192,8 +192,8 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
     // Un remboursement ne dit rien des autres : pas de règle retenue.
     if (refund) { setRows((list) => list.map((r, i) => (i === index ? { ...r, category, refund, edited: true } : r))); return; }
     const key = merchantKey(row.label), kind = kindOf(row);
-    const same = rows.filter((r, i) => i !== index && kindOf(r) === kind && merchantKey(r.label) === key && r.category !== category).length;
-    setRows((list) => list.map((r, i) => (i === index || (kindOf(r) === kind && merchantKey(r.label) === key) ? { ...r, category, refund: false, edited: true } : r)));
+    const same = rows.filter((r, i) => i !== index && kindOf(r) === kind && !r.refund && merchantKey(r.label) === key && r.category !== category).length;
+    setRows((list) => list.map((r, i) => (i === index || (kindOf(r) === kind && !r.refund && merchantKey(r.label) === key) ? { ...r, category, refund: false, edited: true } : r)));
     api("POST", "/api/rules", { label: row.label.slice(0, 200), kind, category }).then(() => toast.success(same ? `${plural(same + 1, "opération classée", "opérations classées")} dans ${category}` : `Classé dans ${category}`, { description: `Retenu pour « ${row.description} ».` }), () => {});
   };
 
