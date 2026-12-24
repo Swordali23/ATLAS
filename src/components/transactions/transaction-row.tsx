@@ -1,0 +1,33 @@
+"use client";
+
+import { toast } from "sonner";
+import { CategoryPicker, useCategories } from "@/components/category-picker";
+import { IconTile } from "@/components/icon";
+import { useTxEditor } from "@/components/layout/shell";
+import { Money } from "@/components/privacy";
+import { Checkbox } from "@/components/ui/basics";
+import { errorMessage, save } from "@/lib/client";
+import { formatDayShort } from "@/lib/dates";
+import type { TxDto } from "@/lib/server/queries";
+import { cn } from "@/lib/utils";
+import { offerRule } from "./learn";
+
+export function TransactionRow({ tx, selected, onSelect, showDate, accounts }: { tx: TxDto; selected?: boolean; onSelect?: (v: boolean) => void; showDate?: boolean; accounts?: Map<string, string> }) {
+  const { edit } = useTxEditor();
+  const { find } = useCategories();
+  const c = find(tx.category, tx.type);
+  const transfer = tx.type === "transfer";
+  const signed = tx.type === "income" ? tx.amount : -tx.amount;
+  const change = async (category: string) => {
+    try { await save("PATCH", `/api/transactions/${tx.id}`, { category }); if (!transfer) void offerRule(tx.rawLabel ?? tx.description, tx.type as "income" | "expense", category); } catch (e) { toast.error(errorMessage(e)); }
+  };
+  return (
+    <li className={cn("group flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-sunken/60", selected && "bg-primary-soft hover:bg-primary-soft")}>
+      {onSelect && <Checkbox checked={!!selected} onCheckedChange={(v) => onSelect(v === true)} aria-label={`Sélectionner ${tx.description}`} />}
+      <IconTile icon={transfer ? "arrow-left-right" : c?.icon ?? "tag"} color={transfer ? "gray" : c?.color ?? "gray"} className={onSelect ? "hidden sm:grid" : undefined} />
+      <button type="button" onClick={() => edit(tx)} className="min-w-0 flex-1 rounded text-left"><span className="block truncate font-medium">{tx.description}</span><span className="block truncate text-sm text-muted">{showDate && `${formatDayShort(tx.date)}, `}{tx.account.name}{transfer && tx.toAccountId && ` vers ${accounts?.get(tx.toAccountId) ?? "un autre compte"}`}{!transfer && <span className="sm:hidden">, {tx.category}</span>}</span></button>
+      <div className="hidden w-48 sm:block">{!transfer && <CategoryPicker compact kind={tx.type as "income" | "expense"} value={tx.category} onChange={change} className={tx.category === "Autre" ? "text-warn" : "text-muted"} trigger={<button type="button" aria-label={`Changer la catégorie, actuellement ${tx.category}`} className={cn("max-w-full truncate rounded-lg px-2 py-1 text-sm hover:bg-surface hover:text-ink", tx.category === "Autre" ? "bg-warn-soft font-medium text-warn" : "text-muted")}>{tx.category === "Autre" ? "À classer" : tx.category}</button>} />}</div>
+      <Money value={transfer ? tx.amount : signed} sign={!transfer} currency={tx.account.currency} className={cn("text-right font-semibold", tx.type === "income" && "text-good", (transfer || c?.isNeutral) && "font-medium text-muted")} />
+    </li>
+  );
+}
