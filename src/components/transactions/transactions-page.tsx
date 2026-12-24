@@ -22,6 +22,7 @@ import type { Trend } from "@/lib/report";
 import { plural } from "@/lib/text";
 import type { TxDto } from "@/lib/server/queries";
 import type { AccountDto } from "@/lib/server/wealth";
+import { removeTransactions } from "./remove";
 import { TransactionRow } from "./transaction-row";
 
 interface Result { items: TxDto[]; total: number; hasMore: boolean; totals: { income: number; expense: number; saved: number; net: number }; trend: Trend | null }
@@ -68,7 +69,11 @@ export function TransactionsPage() {
     if (!kind) return;
     try { const r = await save<{ updated: number }>("PATCH", "/api/transactions", { ids: picked.map((t) => t.id), category, kind }); toast.success(`${plural(r.updated, "opération classée", "opérations classées")} dans ${category}`); setSelected(new Set()); } catch (e) { toast.error(errorMessage(e)); }
   };
-  const remove = () => confirm({ title: `Supprimer ${plural(picked.length, "opération")} ?`, text: "Elles seront retirées et le solde des comptes ajusté. Cette action est définitive.", action: "Supprimer", run: async () => { await save("DELETE", "/api/transactions", { ids: picked.map((t) => t.id) }); setSelected(new Set()); toast.success("Opérations supprimées"); } });
+  const remove = async () => {
+    const drop = async () => { await removeTransactions(picked.map((t) => t.id)); setSelected(new Set()); };
+    if (picked.length > 20) return confirm({ title: `Supprimer ${plural(picked.length, "opération")} ?`, text: "Elles seront retirées et le solde des comptes ajusté. Vous aurez dix secondes pour annuler.", action: "Supprimer", run: drop });
+    try { await drop(); } catch (e) { toast.error(errorMessage(e)); }
+  };
 
   return (
     <Page title="Opérations" intro={data ? `${plural(data.total, "opération")}${f.from && f.to ? `, ${formatPeriod(f.from, f.to).toLowerCase()}` : ""}` : undefined}
@@ -125,10 +130,11 @@ function TrendCard({ trend, title, current, onSelect }: { trend: Trend; title: s
   const { find } = useCategories();
   const category = find(title, trend.type);
   const name = trend.type === "income" ? "Revenus" : "Dépenses";
+  const past = [...trend.months].reverse();
   return (
     <Card><CardHeader title={title} hint="Mois par mois. Cliquez sur un mois pour voir ses opérations.">{trend.average > 0 && <p className="sm:text-right"><span className="block text-sm text-muted">En moyenne</span><span className="font-semibold"><Money value={trend.average} round /> par mois</span></p>}</CardHeader>
       <div className="px-3 pt-3 sm:px-5"><MonthBars data={trend.months} name={name} height={150} color={category ? `var(--c-${category.color})` : undefined} average={trend.average} current={current} onSelect={onSelect} /></div>
-      <ChartTable className="pt-1" caption={`${title}, mois par mois`} head={["Mois", name]} rows={[...trend.months].reverse().map((x) => [formatMonth(x.month), m.full(x.amount)])} />
+      <ChartTable className="pt-1" caption={`${title}, mois par mois`} head={["Mois", name]} rows={past.map((x) => [formatMonth(x.month), m.full(x.amount)])} onRow={(i) => onSelect(past[i].month)} />
     </Card>
   );
 }

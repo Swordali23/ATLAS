@@ -31,12 +31,3 @@ export const PATCH = route(async ({ params, body }) => {
   });
   return serializeTx(updated);
 });
-
-export const DELETE = route(async ({ params }) => {
-  await prisma.$transaction(async (tx) => {
-    const old = await tx.transaction.findUnique({ where: { id: params.id } });
-    if (!old) throw notFound("Opération");
-    await moveBalances(tx, [old], -1);
-    await tx.transaction.delete({ where: { id: old.id } });
-  });
-});

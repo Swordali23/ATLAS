@@ -13,12 +13,13 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Patrimoine : comptes, immobilier, crédits, rapport PDF
 - Investissements : cours, opérations, dividendes, alertes, analyse, assurance vie, résumé à copier dans Claude (avec ou sans les montants)
 - Opérations : évolution mois par mois d'une catégorie ou d'un commerçant, liste qui se prolonge en défilant (essayée avec 10 000 opérations)
-- Solde prévu à 30 jours par compte courant, d'après les échéances suivies, avec alerte de découvert
+- Solde prévu à 30 jours par compte courant, d'après les échéances suivies, avec alerte de découvert ; une échéance passée depuis le dernier relevé est comptée
+- Suppression d'opérations annulable pendant dix secondes
 - Courbe du patrimoine net sur l'Accueil, courbe de la valeur des placements
 - Objectifs, simulateurs (immobilier, épargne, retraite), recherche `Ctrl K`
 - Sauvegarde, restauration (ancienne version comprise), export CSV
 - Téléphone (mise en page), thème sombre, montants masqués
-- Deux relectures complètes (calculs, interface) : 33 défauts corrigés, chaque règle de calcul couverte par un test
+- Trois relectures complètes (calculs, interface) : 42 défauts corrigés, chaque règle de calcul couverte par un test
 
 ## Limites connues
 

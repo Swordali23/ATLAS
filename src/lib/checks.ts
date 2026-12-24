@@ -37,10 +37,11 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
 
   // Mois complets d'avant, pour savoir ce qui est habituel. Un premier mois entamé fausserait la moyenne.
   const start = all[0] ? (Number(all[0].date.slice(8)) > 5 ? addMonths(monthOf(all[0].date), 1) : monthOf(all[0].date)) : monthOf(from);
+  const covered = new Set(all.map((t) => monthOf(t.date))); // un mois jamais importé n'est pas un mois à 0 €
   const earliest = addMonths(monthOf(from), -6), lastBefore = addMonths(monthOf(from), -1);
-  const past = (start > earliest ? start : earliest) <= lastBefore ? monthRange(start > earliest ? start : earliest, lastBefore) : [];
+  const past = (start > earliest ? start : earliest) <= lastBefore ? monthRange(start > earliest ? start : earliest, lastBefore).filter((m) => covered.has(m)) : [];
   const whole = from === monthStart(monthOf(from)) && to === monthEnd(monthOf(to));
-  const length = whole ? monthRange(monthOf(from), monthOf(to)).length : (daysBetween(from, to) + 1) / 30.44;
+  const length = whole ? Math.max(1, monthRange(monthOf(from), monthOf(end)).length) : (daysBetween(from, end) + 1) / 30.44; // le mois en cours compte entier : loyer et factures tombent au début
 
   // 1. Même commerçant, même montant, à trois jours d'écart au plus.
   for (const [key, items] of groups) {
@@ -49,9 +50,12 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
     for (const t of items) if (t.amount >= 10) byAmount.set(t.amount, [...(byAmount.get(t.amount) ?? []), t]);
     const repeats: ReportTx[][] = [];
     for (const same of byAmount.values()) {
+      // Cantine, parking : le même montant presque tous les jours. Seul un double le même jour étonne encore.
+      const days = [...new Set(same.map((t) => t.date))];
+      const near = days.filter((d, i) => i > 0 && daysBetween(days[i - 1], d) <= 3).length >= 3 ? 0 : 3;
       let run = [same[0]];
       for (const t of [...same.slice(1), null]) {
-        if (t && daysBetween(run[run.length - 1].date, t.date) <= 3) { run.push(t); continue; }
+        if (t && daysBetween(run[run.length - 1].date, t.date) <= near) { run.push(t); continue; }
         if (run.length > 1) repeats.push(run);
         if (t) run = [t];
       }
@@ -84,12 +88,9 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
   const recent = [from, monthStart(addMonths(monthOf(end), -2))].sort()[0];
   for (const d of recurring) {
     if (d.previousAmount === null || d.amount - d.previousAmount < 0.5 || d.amount / d.previousAmount < 1.01) continue;
+    if (d.raisedOn < recent || unusual.has(d.raisedId)) continue;
     const key = merchantKey(d.description);
-    const same = groups.get(key) ?? [];
-    const lastOld = same.findLastIndex((t) => Math.abs(t.amount - d.previousAmount!) < 0.01);
-    const first = same[lastOld + 1];
-    if (!first || first.date < recent || unusual.has(first.id)) continue;
-    list.push({ id: `raise:${key}:${d.amount}`, group: "verify", title: `${cleanLabel(d.description)} a augmenté`, text: `De {0} à {1} depuis le ${formatDayShort(first.date)}, soit {2} de plus par an.`, amounts: [d.previousAmount, d.amount, round2((d.amount - d.previousAmount) * FREQUENCIES[d.frequency].perYear)], href: link({ q: key }, false), action: "Voir l’historique" });
+    list.push({ id: `raise:${key}:${d.amount}`, group: "verify", title: `${cleanLabel(d.description)} a augmenté`, text: `De {0} à {1} depuis le ${formatDayShort(d.raisedOn)}, soit {2} de plus par an.`, amounts: [d.previousAmount, d.amount, round2((d.amount - d.previousAmount) * FREQUENCIES[d.frequency].perYear)], href: link({ q: key }, false), action: "Voir l’historique" });
   }
 
   // 4. Catégories nettement au-dessus de leur moyenne.

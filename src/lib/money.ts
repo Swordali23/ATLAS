@@ -48,7 +48,7 @@ export function axisFormat(ticks: number[]): (n: number) => string {
 }
 
 /** Texte saisi, avec ses espaces de milliers : « 400000 » → « 400 000 ». Autre chose qu'un nombre reste tel quel. */
-export const groupDigits = (s: string) => (/^-?\d{4,}(,\d*)?$/.test(s) ? s.replace(/\B(?=(\d{3})+(?=,|$))/g, "\u202f") : s);
+export const groupDigits = (s: string) => (/^-?\d{4,}(,\d*)?$/.test(s) ? s.replace(/^-?\d+/, (whole) => whole.replace(/\B(?=(\d{3})+$)/g, "\u202f")) : s);
 
 /**
  * Lit un montant tapé à la main ou venant d'un relevé : « 1 234,56 € », « -1.234,56 »,

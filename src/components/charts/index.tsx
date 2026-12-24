@@ -47,12 +47,12 @@ export function Legend({ items, className }: { items: { name: string; color: str
 }
 
 /** Les mêmes chiffres sous forme de tableau, pour les lecteurs d'écran et la copie. */
-export function ChartTable({ caption, head, rows, label = "Voir les chiffres", className }: { className?: string; label?: string; caption: string; head: string[]; rows: (string | number)[][] }) {
+export function ChartTable({ caption, head, rows, label = "Voir les chiffres", className, onRow }: { onRow?: (index: number) => void; className?: string; label?: string; caption: string; head: string[]; rows: (string | number)[][] }) {
   return (
     <details className={cn("px-5 pb-4 text-sm", className)}><summary className="w-fit rounded text-muted hover:text-ink">{label}</summary>
       <div className="mt-2 max-h-72 overflow-auto rounded-lg border border-line"><table className="num w-full"><caption className="sr-only">{caption}</caption>
         <thead className="sticky top-0 bg-sunken"><tr>{head.map((h, i) => <th key={h} className={cn("whitespace-nowrap px-3 py-2 font-medium", i ? "text-right" : "text-left")}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r) => <tr key={r[0]} className="border-t border-line">{r.map((c, i) => <td key={i} className={cn("whitespace-nowrap px-3 py-1.5", i ? "text-right" : "text-left")}>{c}</td>)}</tr>)}</tbody></table></div>
+        <tbody>{rows.map((r, k) => <tr key={r[0]} className="border-t border-line">{r.map((c, i) => <td key={i} className={cn("whitespace-nowrap px-3 py-1.5", i ? "text-right" : "text-left")}>{onRow && !i ? <button type="button" onClick={() => onRow(k)} className="rounded text-primary underline-offset-4 hover:underline">{c}</button> : c}</td>)}</tr>)}</tbody></table></div>
     </details>
   );
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatDay, formatDayHeading, formatDayShort } from "@/lib/dates";
 import { axisFormat, formatMoney, formatPercent, formatShare, groupDigits, parseAmount } from "@/lib/money";
 
 const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, " ");
@@ -20,6 +21,14 @@ describe("affichage des nombres", () => {
     expect([0, 0.002, 0.006, 0.63].map(formatShare).map(plain)).toEqual(["0 %", "< 1 %", "1 %", "63 %"]);
   });
   it("sépare les milliers dans un champ", () => {
-    expect(["400000", "1234,5", "999", "12,50+8", "abc", "-15000"].map(groupDigits).map(plain)).toEqual(["400 000", "1 234,5", "999", "12,50+8", "abc", "-15 000"]);
+    expect(["400000", "1234,5", "1500000,12345678", "999", "12,50+8", "abc", "-15000"].map(groupDigits).map(plain)).toEqual(["400 000", "1 234,5", "1 500 000,12345678", "999", "12,50+8", "abc", "-15 000"]);
   });
+});
+
+it("écrit « 1er » pour le premier du mois, et lui seul", () => {
+  expect(formatDayShort("2026-12-01")).toBe("1er déc.");
+  expect(formatDay("2026-12-01")).toBe("1er déc. 2026");
+  expect(formatDayHeading("2026-12-01", "2026-12-24")).toBe("Mardi 1er décembre");
+  expect(formatDayShort("2026-12-11")).toBe("11 déc.");
+  expect(formatDayShort("2026-12-21")).toBe("21 déc.");
 });

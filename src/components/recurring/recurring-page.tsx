@@ -20,9 +20,9 @@ import type { AccountDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
 import { ForecastList } from "./forecast";
 
-export interface RecurringItem { id: string; accountId: string; type: "income" | "expense"; amount: number; description: string; category: string | null; frequency: Frequency; startDate: string; nextDue: string; isActive: boolean; autoApply: boolean; account: { name: string; currency: string } }
+export interface RecurringItem { id: string; accountId: string; type: "income" | "expense"; amount: number; description: string; category: string | null; frequency: Frequency; startDate: string; nextDue: string; lastSeen: string | null; isActive: boolean; autoApply: boolean; account: { name: string; currency: string } }
 export interface RecurringData { items: RecurringItem[]; detected: Detected[] }
-type Draft = Partial<Omit<RecurringItem, "id" | "account">>;
+type Draft = Partial<Omit<RecurringItem, "id" | "account" | "lastSeen">>;
 
 export const dueLabel = (day: string) => { const d = daysBetween(today(), day); return d < 0 ? `En retard, prévu le ${formatDayShort(day)}` : d === 0 ? "Aujourd’hui" : d === 1 ? "Demain" : d < 14 ? `Dans ${d} jours` : `Le ${formatDayShort(day)}`; };
 

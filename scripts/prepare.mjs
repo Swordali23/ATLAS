@@ -40,7 +40,7 @@ export function prepare() {
   const url = databaseUrl();
   backup(url);
   const push = spawnSync(process.execPath, [join(root, "node_modules", "prisma", "build", "index.js"), "db", "push", "--skip-generate"], {
-    cwd: root, encoding: "utf8", env: { ...process.env, DATABASE_URL: url, PRISMA_HIDE_UPDATE_MESSAGE: "1" },
+    cwd: root, encoding: "utf8", env: { ...process.env, DATABASE_URL: url, PRISMA_HIDE_UPDATE_MESSAGE: "1", CHECKPOINT_DISABLE: "1" },
   });
   if (push.status !== 0) {
     console.error(push.stdout, push.stderr);

@@ -27,6 +27,10 @@ export function nextDue(current: Day, f: Frequency, anchor = Number(current.slic
   }
 }
 
+const previousDue = (current: Day, f: Frequency, anchor: number): Day =>
+  f === "daily" ? addDays(current, -1) : f === "weekly" ? addDays(current, -7) : f === "biweekly" ? addDays(current, -14)
+    : addMonthsToDay(current, -12 / FREQUENCIES[f].perYear, anchor);
+
 /** Toutes les échéances jusqu'à `until` compris. */
 export function dueDates(from: Day, f: Frequency, until: Day, anchor?: number, max = 400): Day[] {
   const out: Day[] = [];
@@ -38,7 +42,9 @@ export interface Occurrence { id: string; date: Day; amount: number; description
 
 export interface Detected {
   key: string; description: string; category: string; type: string; accountId: string;
-  frequency: Frequency; amount: number; count: number; lastDate: Day; nextDate: Day; previousAmount: number | null;
+  frequency: Frequency; amount: number; count: number; lastDate: Day; nextDate: Day;
+  /** Dernière hausse : prix stable d'avant, première opération au nouveau prix. */
+  previousAmount: number | null; raisedOn: Day; raisedId: string;
 }
 
 const RHYTHMS: { f: Frequency; min: number; max: number; needed: number }[] = [
@@ -82,35 +88,52 @@ export function detectRecurring(operations: Occurrence[], today: Day): Detected[
     if (!steady && steps > 1) continue;
     // Arrêté depuis longtemps : ce n'est plus un abonnement.
     if (daysBetween(last.date, today) > rhythm.max * 1.6) continue;
-    const previous = [...amounts].reverse().find((a) => Math.abs(a - last.amount) > 0.01) ?? null;
+    // Une hausse quitte un prix stable pour un niveau jamais payé : ni la fin d'un mois offert, ni une facture qui varie.
+    const since = amounts.findLastIndex((a) => Math.abs(a - last.amount) > 0.01) + 1;
+    const before = amounts.slice(0, since), old = before.at(-1);
+    const raised = old !== undefined && (before.length === 1 || Math.abs(before[before.length - 2] - old) <= 0.01) && last.amount > Math.max(...before);
     found.push({
       key: `${g.type}:${g.key}`, description: last.description, category: last.category, type: g.type, accountId: last.accountId,
       frequency: rhythm.f, amount: last.amount, count: items.length, lastDate: last.date,
-      nextDate: nextDue(last.date, rhythm.f), previousAmount: g.type === "expense" ? previous : null,
+      nextDate: nextDue(last.date, rhythm.f), previousAmount: g.type === "expense" && raised ? old : null, raisedOn: items[since].date, raisedId: items[since].id,
     });
   }
   return found.sort((a, b) => monthlyCost(b.amount, b.frequency) - monthlyCost(a.amount, a.frequency));
 }
 
-export interface Planned { type: string; amount: number; frequency: Frequency; startDate: Day; nextDue: Day; isActive: boolean }
-export interface Forecast { end: number; low: number; lowDate: Day; count: number }
+export interface Planned { type: string; amount: number; frequency: Frequency; startDate: Day; nextDue: Day; isActive: boolean; autoApply?: boolean; lastSeen?: Day | null }
+export interface Forecast { end: number; low: number; lowDate: Day; count: number; overdue: number }
 
-/** Solde attendu d'un compte jusqu'à `until`, d'après ses seules échéances. Les mouvements d'un même jour se compensent. */
-export function forecast(balance: number, items: Planned[], today: Day, until: Day): Forecast {
+/** Écart toléré entre une échéance et son paiement réel. */
+const slack = (f: Frequency) => (f === "daily" ? 0 : f === "weekly" ? 2 : f === "biweekly" ? 4 : 7);
+
+/**
+ * Solde attendu d'un compte jusqu'à `until`, d'après ses seules échéances. Les mouvements d'un même jour se compensent.
+ * `since` : dernière opération connue. Un rappel tombé depuis n'est pas encore dans le solde, il est compté aujourd'hui.
+ */
+export function forecast(balance: number, items: Planned[], today: Day, until: Day, since: Day = today): Forecast {
   const days = new Map<Day, number>();
-  let count = 0;
+  let count = 0, overdue = 0;
   for (const i of items) {
     if (!i.isActive) continue;
-    for (const d of dueDates(i.nextDue, i.frequency, until, Number(i.startDate.slice(8)))) {
-      if (d <= today) continue;
-      days.set(d, (days.get(d) ?? 0) + (i.type === "income" ? i.amount : -i.amount));
+    const anchor = Number(i.startDate.slice(8));
+    const dates = dueDates(i.nextDue, i.frequency, until, anchor);
+    if (!i.autoApply) for (let d = previousDue(i.nextDue, i.frequency, anchor); d > since && d >= i.startDate; d = previousDue(d, i.frequency, anchor)) dates.push(d);
+    for (const d of dates) {
+      if (d <= today && (i.autoApply || d <= since)) continue;
+      // Déjà payé, parfois quelques jours avant la date.
+      if (!i.autoApply && i.lastSeen && d <= addDays(i.lastSeen, slack(i.frequency))) continue;
+      const day = d > today ? d : today;
+      days.set(day, (days.get(day) ?? 0) + (i.type === "income" ? i.amount : -i.amount));
       count++;
+      if (d <= today) overdue++;
     }
   }
-  let end = balance, low = balance, lowDate = today;
+  let end = round2(balance + (days.get(today) ?? 0)), low = end, lowDate = today;
+  days.delete(today);
   for (const [d, v] of [...days].sort((a, b) => a[0].localeCompare(b[0]))) {
     end = round2(end + v);
     if (end < low) { low = end; lowDate = d; }
   }
-  return { end, low, lowDate, count };
+  return { end, low, lowDate, count, overdue };
 }

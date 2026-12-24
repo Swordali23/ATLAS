@@ -75,12 +75,14 @@ const F = {
   monthName: fmt({ month: "long" }),
   monthShort: fmt({ month: "short" }),
 };
+/** « 1 déc. » s'écrit « 1er déc. ». */
+const first = (s: string) => s.replace(/(^|\s)1(?=\s\p{L})/u, (m) => `${m}er`);
 const asDate = (d: Date | string) => (typeof d === "string" && d.length === 10 ? toDate(d) : new Date(d));
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export const formatDay = (d: Date | string) => F.medium.format(asDate(d));
-export const formatDayShort = (d: Date | string) => F.short.format(asDate(d));
-export const formatDayLong = (d: Date | string) => F.long.format(asDate(d));
+export const formatDay = (d: Date | string) => first(F.medium.format(asDate(d)));
+export const formatDayShort = (d: Date | string) => first(F.short.format(asDate(d)));
+export const formatDayLong = (d: Date | string) => first(F.long.format(asDate(d)));
 export const formatMonth = (m: Month) => capitalize(F.month.format(toDate(monthStart(m))));
 export const formatMonthName = (m: Month) => F.monthName.format(toDate(monthStart(m)));
 export const formatMonthShort = (m: Month) => F.monthShort.format(toDate(monthStart(m)));
@@ -90,7 +92,7 @@ export function formatDayHeading(day: Day, ref = today()): string {
   const diff = daysBetween(day, ref);
   if (diff === 0) return "Aujourd’hui";
   if (diff === 1) return "Hier";
-  const label = capitalize(F.weekday.format(toDate(day)));
+  const label = capitalize(first(F.weekday.format(toDate(day))));
   return day.slice(0, 4) === ref.slice(0, 4) ? label : `${label} ${day.slice(0, 4)}`;
 }
 
