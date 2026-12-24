@@ -19,7 +19,9 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Solde prévu à 30 jours par compte courant, d'après les échéances suivies, avec alerte de découvert ; une échéance passée depuis le dernier relevé est comptée
 - Suppression d'opérations annulable pendant dix secondes
 - Courbe du patrimoine net sur l'Accueil, courbe de la valeur des placements
-- Objectifs, simulateurs (immobilier, épargne, retraite), recherche `Ctrl K`
+- Objectifs (`src/lib/goals.ts`) : ajout d'argent en un geste, effort mensuel de tous les objectifs datés, partage du solde quand plusieurs suivent le même livret
+- Simulateurs (immobilier, épargne, retraite), recherche `Ctrl K`
+- Accessibilité contrôlée sur chaque écran (axe, WCAG 2.1 AA), tout s'atteint au clavier avec un repère visible
 - Sauvegarde, restauration (ancienne version comprise), retour à une copie automatique, reprise de la base d'un autre dossier Atlas, export CSV
 - Téléphone (mise en page), thème sombre, montants masqués
 - Premier affichage sans attendre les cours : derniers cours connus d'abord, mise à jour ensuite (0,6 s, même sur un réseau qui ne répond pas)

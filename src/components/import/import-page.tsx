@@ -142,7 +142,7 @@ function History() {
     <Card><CardHeader title="Imports précédents" hint="Un import peut être annulé à tout moment." />
       <ul className="px-2 py-3">{data.map((b) => (
         <li key={b.id} className="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-sunken/60"><span className="min-w-0 flex-1"><Link href={`/bilan?du=${b.periodStart}&au=${b.periodEnd}`} className="block truncate font-medium underline-offset-4 hover:underline">{formatPeriod(b.periodStart, b.periodEnd)}</Link><span className="block truncate text-sm text-muted">{plural(b.count, "opération")} sur {b.account.name}, le {formatDay(b.createdAt)}. {b.fileName}</span></span>
-          <Button size="sm" variant="ghost" onClick={() => confirm({ title: "Annuler cet import ?", text: `Les opérations de « ${b.fileName} » seront supprimées et le solde de ${b.account.name} rétabli.`, action: "Annuler l’import", run: async () => { await save("DELETE", `/api/imports/${b.id}`); toast.success("Import annulé"); } })}><Undo2 /><span className="hidden sm:inline">Annuler</span></Button></li>))}</ul>
+          <Button size="sm" variant="ghost" aria-label={`Annuler l’import de ${b.fileName}`} onClick={() => confirm({ title: "Annuler cet import ?", text: `Les opérations de « ${b.fileName} » seront supprimées et le solde de ${b.account.name} rétabli.`, action: "Annuler l’import", run: async () => { await save("DELETE", `/api/imports/${b.id}`); toast.success("Import annulé"); } })}><Undo2 /><span className="hidden sm:inline">Annuler</span></Button></li>))}</ul>
     </Card>
   );
 }

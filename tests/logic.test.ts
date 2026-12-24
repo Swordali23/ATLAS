@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { advice, diversification, regionOf } from "@/lib/analysis";
 import { budgetChanges, budgetFor, budgetState, carryOver, daysLeft, monthProgress, nextChange, suggestBudget } from "@/lib/budget";
 import { addMonthsToDay, formatPeriod, isValidDay, monthRange, monthTicks } from "@/lib/dates";
+import { monthlyNeed, shareBalances } from "@/lib/goals";
 import { applyOperation, lifeInsurance, revertOperation } from "@/lib/holdings";
 import { borrowable, loanStatus, monthlyPayment, schedule } from "@/lib/loans";
 import { parseAmount, parseAmountExpression, round2, sum } from "@/lib/money";
@@ -282,5 +283,21 @@ describe("comparaison avec la période d'avant", () => {
     const op = (date: string, description: string, amount: number): ReportTx => ({ id: date + description, date, description, amount, category: "Logement", type: "expense" });
     const list = biggestExpenses([op("2026-10-02", "Loyer octobre", 890), op("2026-11-02", "Loyer novembre", 890), op("2026-11-09", "Fnac", 400), op("2026-11-19", "Fnac", 320)], () => false, 6);
     expect(list.map((x) => [x.description, x.amount, x.times])).toEqual([["Loyer novembre", 890, 2], ["Fnac", 400, 1], ["Fnac", 320, 1]]);
+  });
+});
+
+describe("objectifs", () => {
+  it("partage le solde d'un livret suivi par plusieurs objectifs", () => {
+    const goal = (id: string, targetAmount: number, accountId: string | null = "livret") => ({ id, name: id, targetAmount, accountId, currentAmount: 50, balance: 9200 });
+    const shares = shareBalances([goal("précaution", 5000), goal("voiture", 3000), goal("cadeau", 100, null), goal("japon", 4000)]);
+    expect([...shares.values()].map((s) => s.current)).toEqual([5000, 3000, 50, 1200]);
+    expect(shares.get("japon")!.after).toEqual(["précaution", "voiture"]);
+    expect(shareBalances([goal("seul", 4000)]).get("seul")!.current).toBe(9200);
+    expect(shareBalances([{ ...goal("rouge", 4000), balance: -20 }]).get("rouge")!.current).toBe(0);
+  });
+  it("calcule l'effort mensuel jusqu'à la date", () => {
+    const g = { current: 1000, targetAmount: 4000 };
+    expect(["2027-06-15", "2026-12-31", "2026-11-01", null].map((deadline) => monthlyNeed({ ...g, deadline }, "2026-12-24"))).toEqual([500, 3000, 0, 0]);
+    expect(monthlyNeed({ current: 4000, targetAmount: 4000, deadline: "2027-06-15" }, "2026-12-24")).toBe(0);
   });
 });
