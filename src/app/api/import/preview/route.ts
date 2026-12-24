@@ -2,7 +2,7 @@ import { z } from "zod";
 import { categorize, slugNames } from "@/lib/categorize";
 import { addDays, daysBetween, toDate, toDay } from "@/lib/dates";
 import { joinSplits } from "@/lib/report";
-import { cleanLabel, fingerprint, markDuplicates } from "@/lib/import";
+import { cleanLabel, findCopies, fingerprint, markDuplicates } from "@/lib/import";
 import { f, route } from "@/lib/server/api";
 import { prisma } from "@/lib/prisma";
 
@@ -24,14 +24,15 @@ export const POST = route(async ({ body }) => {
   // Un virement compte aussi pour le compte qui le reçoit ; son libellé vient alors de l'autre relevé.
   const signed = joinSplits(existing).map((t) => { const received = t.type === "transfer" && t.toAccountId === accountId; return { date: toDay(t.date), amount: (t.type === "income" || received ? 1 : -1) * (t.splitTotal ?? t.amount), label: t.rawLabel ?? t.description, manual: received || !t.importBatchId, description: t.description }; });
   const duplicate = markDuplicates(rows, signed.map(fingerprint));
+  const copies = findCopies(rows, duplicate, signed);
   // Saisie à la main ou récurrent déjà passé : même montant, à quelques jours près.
-  const manual = signed.filter((t) => t.manual);
+  const manual = signed.filter((t, i) => t.manual && !copies.includes(i));
 
   return rows.map((r, i) => {
     const kind = r.amount < 0 ? "expense" as const : "income" as const;
     const guess = categorize(r.label, kind, { learned, details: r.details, known: known[kind], names: names[kind] });
-    let similar: string | null = null;
-    if (!duplicate[i]) {
+    let similar: string | null = copies[i] >= 0 ? signed[copies[i]].description : null;
+    if (!duplicate[i] && !similar) {
       const k = manual.findIndex((t) => Math.abs(t.amount - r.amount) < 0.005 && Math.abs(daysBetween(t.date, r.date)) <= 3);
       if (k >= 0) similar = manual.splice(k, 1)[0].description;
     }

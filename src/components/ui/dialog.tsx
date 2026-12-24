@@ -15,12 +15,12 @@ export function Content(p: React.ComponentProps<typeof D.Content>) {
 }
 
 /** Fenêtre centrée sur ordinateur, panneau qui monte du bas sur téléphone. */
-export function Dialog({ open, onOpenChange, title, description, children, className, keepOpen }: { open: boolean; onOpenChange: (v: boolean) => void; title: React.ReactNode; description?: React.ReactNode; children: React.ReactNode; className?: string; keepOpen?: boolean }) {
+export function Dialog({ open, onOpenChange, title, description, children, className, keepOpen, onEscape }: { onEscape?: () => void; open: boolean; onOpenChange: (v: boolean) => void; title: React.ReactNode; description?: React.ReactNode; children: React.ReactNode; className?: string; keepOpen?: boolean }) {
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-50 animate-fade bg-overlay backdrop-blur-[2px]" />
-        <Content onInteractOutside={(e) => { if (keepOpen) e.preventDefault(); }} {...(!description && { "aria-describedby": undefined })} className={cn(
+        <Content onInteractOutside={(e) => { if (keepOpen) e.preventDefault(); }} onEscapeKeyDown={(e) => { if (keepOpen) { e.preventDefault(); onEscape?.(); } }} {...(!description && { "aria-describedby": undefined })} className={cn(
           "fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] animate-sheet flex-col rounded-t-2xl bg-surface shadow-pop outline-none",
           "sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[88dvh] sm:w-[calc(100%-2rem)] sm:max-w-lg sm:animate-in sm:rounded-2xl", className)}>
           <div className="flex items-start justify-between gap-4 px-5 pb-1 pt-5 sm:px-6">
@@ -44,7 +44,8 @@ export function FormDialog({ open, onOpenChange, title, description, submitLabel
 }) {
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  // Une saisie commencée ne se perd pas d'un clic à côté.
+  const confirm = useConfirm();
+  // Une saisie commencée ne se perd pas d'un clic à côté, ni avec Échap.
   const [touched, setTouched] = React.useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); e.stopPropagation();
@@ -53,7 +54,8 @@ export function FormDialog({ open, onOpenChange, title, description, submitLabel
     try { await onSubmit(); onOpenChange(false); } catch (err) { setError(errorMessage(err)); } finally { setPending(false); }
   };
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) setError(null); onOpenChange(v); }} title={title} description={description} className={className} keepOpen={touched || pending}>
+    <Dialog open={open} onOpenChange={(v) => { if (!v) setError(null); onOpenChange(v); }} title={title} description={description} className={className} keepOpen={touched || pending}
+      onEscape={() => { if (!pending) confirm({ title: "Fermer sans enregistrer ?", text: "Ce que vous avez saisi sera perdu.", action: "Fermer", run: async () => onOpenChange(false) }); }}>
       <form onChange={() => setTouched(true)} onSubmit={submit} className="flex min-h-0 flex-1 flex-col" noValidate>
         <DialogBody>{children}{error && <Notice tone="bad"><span role="alert">{error}</span></Notice>}</DialogBody>
         <DialogFooter>

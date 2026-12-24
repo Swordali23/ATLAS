@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/components/privacy";
 import * as React from "react";
 import { toast } from "sonner";
 import { FormDialog, useConfirm } from "@/components/ui/dialog";
@@ -19,6 +20,7 @@ export function ColorRow({ value, onChange }: { value: string; onChange: (v: str
 
 export function AccountDialog({ account, onOpenChange }: { account: AccountDto | null; onOpenChange: (v: boolean) => void }) {
   const confirm = useConfirm();
+  const m = useMoney();
   const [name, setName] = React.useState(account?.name ?? "");
   const [type, setType] = React.useState<AccountDto["type"]>(account?.type ?? "checking");
   const [balance, setBalance] = React.useState(fromNumber(account?.balance));
@@ -37,7 +39,11 @@ export function AccountDialog({ account, onOpenChange }: { account: AccountDto |
   };
   return (
     <FormDialog open onOpenChange={onOpenChange} title={account ? "Modifier le compte" : "Nouveau compte"} submitLabel={account ? "Enregistrer" : "Ajouter le compte"} onSubmit={submit} onDelete={account ? () => confirm({
-      title: `Supprimer « ${account.name} » ?`, text: account.count ? `Le compte et ${account.count < 2 ? "son opération" : `ses ${plural(account.count, "opération")}`} seront supprimés définitivement.` : "Ce compte n’a aucune opération.", action: "Supprimer le compte",
+      title: `Supprimer « ${account.name} » ?`, text: [
+        account.count ? `Le compte et ${account.count < 2 ? "son opération" : `ses ${plural(account.count, "opération")}`} seront supprimés définitivement.` : "Le compte sera supprimé définitivement.",
+        account.balance ? `Son solde de ${m.full(account.balance, account.currency)} sortira de votre patrimoine.` : "",
+        account.received ? `${account.received < 2 ? "Le virement reçu restera" : `Les ${plural(account.received, "virement")} reçus resteront`} sur l’autre compte, sans destination.` : "",
+      ].filter(Boolean).join(" "), action: "Supprimer le compte",
       run: async () => { await save("DELETE", `/api/accounts/${account.id}`); onOpenChange(false); toast.success("Compte supprimé"); } }) : undefined}>
       <Field label="Nom"><Input autoFocus={!account} value={name} onChange={(e) => setName(e.target.value)} placeholder="Compte joint, Livret A…" maxLength={60} /></Field>
       <div className="grid gap-4 sm:grid-cols-2"><Field label="Type"><Select value={type} onChange={setType} options={Object.entries(ACCOUNT_TYPES).map(([value, label]) => ({ value: value as AccountDto["type"], label }))} /></Field><Field label="Banque" optional><Input value={institution} onChange={(e) => setInstitution(e.target.value)} maxLength={60} /></Field></div>

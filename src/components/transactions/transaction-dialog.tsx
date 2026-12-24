@@ -88,7 +88,7 @@ function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void;
       <Segmented label="Type d’opération" className="w-full" value={type} onChange={(t) => { setType(t); setPicked(""); setRefund(false); }} options={[{ value: "expense", label: "Dépense" }, { value: "income", label: "Revenu" }, { value: "transfer", label: "Virement" }]} />
       <div className="grid grid-cols-2 gap-4">
         <Field label="Montant" error={show(errors.amount)}><AmountInput autoFocus value={amount} onValue={setAmount} placeholder="0,00" className="text-lg font-semibold" /></Field>
-        <Field label="Date" error={show(errors.date)}><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label="Date" error={show(errors.date)} hint={date > today() ? "Date à venir : le solde du compte change dès maintenant." : undefined}><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       </div>
       <Field label="Libellé" optional={type === "transfer"} error={show(errors.description)}><Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={type === "income" ? "Salaire de décembre" : type === "transfer" ? "Vers mon livret" : "Courses, restaurant…"} maxLength={200} /></Field>
       {type !== "transfer" && <Field label="Catégorie" hint={type === "income" && refund ? `Vient en déduction de vos dépenses « ${category} ».` : undefined}><CategoryPicker kind={type} refund={type === "income" ? refund : undefined} value={category} onChange={(name, back) => { setPicked(name); setRefund(back); }} /></Field>}

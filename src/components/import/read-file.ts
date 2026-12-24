@@ -2,13 +2,13 @@ import { decodeText, tableFromText, type Cell } from "@/lib/import";
 
 const MAX = 20 * 1024 * 1024;
 
-/** Lit un relevé CSV ou Excel dans le navigateur : le fichier ne quitte pas la machine. */
+/** Lit un relevé CSV, Excel, OFX ou QIF dans le navigateur : le fichier ne quitte pas la machine. */
 export async function readFile(file: File): Promise<Cell[][]> {
   if (file.size > MAX) throw new Error("Ce fichier est trop gros pour un relevé (20 Mo au maximum).");
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!bytes.length) throw new Error("Ce fichier est vide.");
   const starts = (...b: number[]) => b.every((x, i) => bytes[i] === x);
-  if (starts(0x25, 0x50, 0x44, 0x46)) throw new Error("C’est un PDF. Sur le site de votre banque, choisissez plutôt l’export CSV ou Excel : il est bien plus fiable.");
+  if (starts(0x25, 0x50, 0x44, 0x46)) throw new Error("C’est un PDF. Sur le site de votre banque, choisissez plutôt l’export CSV, Excel ou OFX : il est bien plus fiable.");
   if (starts(0xd0, 0xcf, 0x11, 0xe0)) throw new Error("C’est un ancien fichier Excel (.xls). Ouvrez-le puis enregistrez-le en .xlsx ou en CSV.");
   if (starts(0x50, 0x4b)) {
     const { readSheet } = await import("read-excel-file/browser");

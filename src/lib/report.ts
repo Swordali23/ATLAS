@@ -9,10 +9,21 @@ export const asSpending = <T extends { type: string; amount: number; refund?: bo
 /** Sorte de catégorie d'une opération. */
 export const categoryKind = (t: { type: string; refund?: boolean }) => (t.refund && t.type === "income" ? "expense" : t.type);
 
+export interface SavingsRule { category: string; accounts: Set<string> }
+/** Un virement vers un livret met de l'argent de côté, comme « VIR LIVRET A » lu dans un relevé ; le retour en reprend. */
+export function asSaving<T extends { type: string; amount: number; category: string; accountId?: string; toAccountId?: string | null }>(t: T, rule: SavingsRule | null): T {
+  if (!rule || t.type !== "transfer" || !t.accountId || !t.toAccountId) return t;
+  const from = rule.accounts.has(t.accountId), to = rule.accounts.has(t.toAccountId);
+  return from === to ? t : { ...t, type: "expense", category: rule.category, amount: to ? t.amount : -t.amount };
+}
+
+/** Range `value` dans la liste de `key`. */
+export const push = <K, T>(map: Map<K, T[]>, key: K, value: T) => { const list = map.get(key); if (list) list.push(value); else map.set(key, [value]); };
+
 /** Un paiement réparti entre plusieurs catégories redevient une seule ligne, dans sa plus grosse catégorie. Pour tout ce qui regarde le paiement et non la catégorie. */
 export function joinSplits<T extends { amount: number; category: string; splitId?: string | null }>(txs: T[]): T[] {
   const groups = new Map<string, T[]>();
-  for (const t of txs) if (t.splitId) groups.set(t.splitId, [...(groups.get(t.splitId) ?? []), t]);
+  for (const t of txs) if (t.splitId) push(groups, t.splitId, t);
   const seen = new Set<string>();
   return txs.flatMap((t) => {
     if (!t.splitId) return [t];
@@ -78,7 +89,7 @@ export const coveredMonths = (txs: { date: Day }[]) => new Set(txs.map((t) => mo
 
 export function monthlySeries(txs: ReportTx[], from: Month, to: Month, isNeutral: NeutralLookup) {
   const groups = new Map<Month, ReportTx[]>();
-  for (const t of txs) { const m = monthOf(t.date); groups.set(m, [...(groups.get(m) ?? []), t]); }
+  for (const t of txs) push(groups, monthOf(t.date), t);
   return monthRange(from, to).map((month) => ({ month, ...totals(groups.get(month) ?? [], isNeutral) }));
 }
 

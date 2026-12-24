@@ -30,7 +30,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const pages = [...NAV.flatMap((g) => g.items), { href: "/reglages", label: "Réglages", icon: Search }].filter((p) => !q || normalize(p.label).includes(normalize(q)));
   const actions = [
     { id: "add", label: "Ajouter une opération", words: "nouvelle saisir depense revenu virement", icon: Plus, run: () => create() },
-    { id: "import", label: "Importer un relevé", words: "csv excel banque fichier", icon: FileUp, run: () => router.push("/import") },
+    { id: "import", label: "Importer un relevé", words: "csv excel ofx qif banque fichier", icon: FileUp, run: () => router.push("/import") },
     { id: "backup", label: "Sauvegarder ou restaurer mes données", words: "sauvegarde copie export effacer", icon: Download, run: () => router.push("/reglages") },
   ].filter((a) => !q || normalize(q).split(" ").every((w) => normalize(`${a.label} ${a.words}`).includes(w)));
   const r = query.length > 1 ? data : undefined;

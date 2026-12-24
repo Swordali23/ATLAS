@@ -5,7 +5,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 ## Fait
 
 - Socle : Next.js 16, React 19, Prisma 6, aucune vulnérabilité connue au dernier `npm audit`
-- Import CSV et Excel de n'importe quelle banque (15 formats testés, dépenses en positif remises à l'endroit), colonnes à la main en secours, doublons, solde, annulation
+- Import CSV, Excel, OFX et QIF de n'importe quelle banque (15 présentations de tableau testées, dépenses en positif remises à l'endroit), colonnes à la main en secours, doublons (même si le mois est réimporté dans un autre format), solde, annulation
 - Catégories libres, classement automatique qui apprend, budgets par catégorie avec report
 - Paiement réparti entre plusieurs catégories (`splitId`, `splitTotal`, `joinSplits`) : le solde ne bouge pas, un nouvel import du même relevé reconnaît le paiement
 - Remboursements : une rentrée d'argent peut venir en déduction d'une catégorie de dépense (`refund`, `asSpending`)
@@ -23,12 +23,14 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Sauvegarde, restauration (ancienne version comprise), retour à une copie automatique, reprise de la base d'un autre dossier Atlas, export CSV
 - Téléphone (mise en page), thème sombre, montants masqués
 - Premier affichage sans attendre les cours : derniers cours connus d'abord, mise à jour ensuite (0,6 s, même sur un réseau qui ne répond pas)
+- Rapide sur la durée : avec 12 000 opérations, chaque écran répond en moins de 0,4 s
 - Message clair quand Atlas est arrêté, et reprise de la page dès qu'il est relancé
-- Cinq relectures (calculs, interface) : 55 défauts corrigés, chaque règle de calcul couverte par un test
+- Cinq relectures (calculs, interface) et un essai complet par un regard neuf : 70 défauts corrigés, chaque règle de calcul couverte par un test
 
 ## Limites connues
 
-- Les relevés PDF et les anciens fichiers `.xls` ne sont pas lus : exporter en CSV ou `.xlsx`.
+- Les relevés PDF et les anciens fichiers `.xls` ne sont pas lus : exporter en CSV, `.xlsx` ou OFX.
+- Un fichier OFX ou QIF qui contient plusieurs comptes est refusé : exporter les comptes un par un.
 - Yahoo Finance et CoinGecko sont des sources gratuites sans garantie : hors connexion, Atlas affiche le dernier cours connu.
 - Dividendes futurs : estimation d'après les versements de l'an dernier.
 - La zone géographique d'un fonds est déduite de son nom.
@@ -38,6 +40,8 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 
 ## Choix faits
 
+- L'argent mis de côté (catégorie Épargne, virement vers un livret) ne compte ni dans les dépenses ni dans le reste à dépenser.
+- Une vente ou un dividende va par défaut dans les espèces du portefeuille : l'argent reste dans le patrimoine.
 - Pas d'assistant IA intégré : il serait facturé à l'usage, en plus de l'abonnement Claude. Le résumé à copier le remplace, et Atlas n'envoie rien.
 - Pas de section trading : ce serait une application à part.
 

@@ -35,15 +35,15 @@ function Curve({ net }: { net: NetWorthDto }) {
 }
 
 export function WealthReport({ net, accounts, investments, loans, estates, report }: { net: NetWorthDto; accounts: AccountDto[]; investments: InvestmentsDto; loans: LoanDto[]; estates: RealEstateDto[]; report: ReportDto }) {
-  const classes = Object.entries(net.classes).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
-  const total = sum(classes.map(([, v]) => v));
+  const classes = Object.entries(net.classes).filter(([, v]) => v !== 0).sort((a, b) => b[1] - a[1]);
+  const total = sum(classes.map(([, v]) => Math.max(0, v)));
   return (
     <Document title="Situation patrimoniale" author="Atlas" language="fr">
       <Page size="A4" style={s.page}>
         <Text style={s.title}>Situation patrimoniale</Text><Text style={s.muted}>{t(`Au ${formatDayLong(today())}`)}</Text>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 18 }}><View><Text style={s.muted}>Patrimoine net</Text><Text style={s.big}>{eur0(net.net)}</Text></View>{net.debts > 0 && <View><Text>Possédé : {eur0(net.gross)}</Text><Text style={{ marginTop: 3 }}>Emprunté : {eur0(net.debts)}</Text></View>}</View>
         <Curve net={net} />
-        <Table title="Répartition" head={["Classe", "Montant", "Part"]} widths={[60, 22, 18]} rows={classes.map(([k, v]) => [k, eur0(v), pct(v / total)])} />
+        <Table title="Répartition" head={["Classe", "Montant", "Part"]} widths={[60, 22, 18]} rows={classes.map(([k, v]) => [k, eur0(v), v > 0 ? pct(v / total) : ""])} />
         <Table title="Comptes" head={["Compte", "Banque", "Solde"]} widths={[50, 25, 25]} rows={accounts.map((a) => [a.name, a.institution ?? "", eur(a.balance, a.currency)])} total={["Total", "", eur(net.cash)]} />
         {investments.portfolios.map((p) => p.holdings.length ? <Table key={p.id} title={p.name} head={["Titre", "Quantité", "Valeur", "Gain ou perte", "%"]} widths={[42, 13, 17, 17, 11]} rows={p.holdings.map((h) => [h.name, formatQuantity(h.quantity), eur(h.value), eur(h.gain), pct(h.gainPercent, true)])} total={["Total", "", eur(p.value), eur(p.gain), pct(p.gainPercent, true)]} />
           : <Table key={p.id} title={p.name} head={["Contrat", "Versé", "Valeur", "Gain ou perte"]} widths={[40, 20, 20, 20]} rows={[[p.assuranceVie?.assureur ?? p.name, eur(p.cost), eur(p.value), eur(p.gain)]]} />)}

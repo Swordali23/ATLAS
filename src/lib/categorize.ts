@@ -46,6 +46,8 @@ const compile = (rules: [string, string[]][]) => rules.map(([category, words]) =
 const TRANSFER_ONLY = new Set([TRANSFER_CATEGORY, SAVINGS_CATEGORY, "Logement", "Impôts", "Éducation", "Enfants", "Santé", "Cadeaux", "Assurances"]);
 // Des enseignes qui sont aussi des prénoms : « VIR ALAN DUPONT » est une personne, « VIR ALAN » l'assureur.
 const FIRST_NAMES = new Set(["alan", "paul", "nicolas", "leon", "jules", "celio", "marionnaud", "claude", "max", "action", "normal"].map((w) => ` ${w} `));
+// Le même nom vend l'électricité et l'essence : payé par carte, c'est un plein.
+const FUEL_BY_CARD = new Set(["totalenergies", "total energies"].map(pad));
 const RULES: Record<Kind, ReturnType<typeof compile>> = { expense: compile(EXPENSE), income: compile(INCOME) };
 
 export interface LearnedRule { pattern: string; kind: string; category: string }
@@ -71,12 +73,14 @@ export function categorize(label: string, kind: Kind, { learned = [], details = 
   const full = pad(normalize(`${label} ${details}`));
   const transfer = /^\s*(vir|virement|virt|to|from|transfer|transfert|payment from|paiement de)\b/i.test(label);
   const person = (w: string) => transfer && FIRST_NAMES.has(w) && !new RegExp(`^${w}(sa |sas )?$`).test(clean);
+  const card = /^\s*((facture|paiement|achat|paiement par)\s+)?(carte|cb)\b/i.test(label);
   for (const hay of [clean, full]) {
     let best: { category: string; length: number } | null = null;
     for (const rule of RULES[kind]) {
-      const category = names?.get(rule.category) ?? rule.category;
+      const named = (slug: string) => names?.get(slug) ?? slug;
+      const category = named(rule.category);
       if (!exists(category) || (transfer && kind === "expense" && !TRANSFER_ONLY.has(rule.category))) continue;
-      for (const w of rule.words) if (w.length > (best?.length ?? 0) && hay.includes(w) && !person(w)) best = { category, length: w.length };
+      for (const w of rule.words) if (w.length > (best?.length ?? 0) && hay.includes(w) && !person(w)) best = { category: card && FUEL_BY_CARD.has(w) && exists(named("Transport")) ? named("Transport") : category, length: w.length };
     }
     if (best) return { category: best.category, source: "keyword" };
   }

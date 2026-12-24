@@ -124,9 +124,9 @@ function DropZone({ onFiles, busy, error }: { onFiles: (f: FileList) => void; bu
       <div className="flex flex-col items-center text-center">
         <span className="mb-4 grid size-14 place-items-center rounded-2xl bg-primary-soft text-primary"><FileSpreadsheet className="size-7" /></span>
         <h2 className="text-xl font-semibold">Déposez votre relevé ici</h2>
-        <p className="mt-1 max-w-md text-muted">Fichier CSV ou Excel (.xlsx), de n’importe quelle banque et sur la période de votre choix. Plusieurs fichiers du même compte à la fois, c’est possible.</p>
+        <p className="mt-1 max-w-md text-muted">Fichier CSV, Excel (.xlsx), OFX ou QIF, de n’importe quelle banque et sur la période de votre choix. Plusieurs fichiers du même compte à la fois, c’est possible.</p>
         <Button size="lg" className="mt-6" pending={busy} onClick={() => input.current?.click()}><FileUp />Choisir un fichier</Button>
-        <input ref={input} type="file" multiple accept=".csv,.tsv,.txt,.xlsx,.xls" className="hidden" aria-label="Fichier de relevé" onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
+        <input ref={input} type="file" multiple accept=".csv,.tsv,.txt,.xlsx,.xls,.ofx,.qfx,.qif" className="hidden" aria-label="Fichier de relevé" onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
         {error && <Notice tone="bad" icon={CircleAlert} className="mt-5 max-w-lg text-left"><span role="alert">{error}</span></Notice>}
         <p className="mt-6 flex items-center gap-2 text-sm text-muted"><Lock className="size-4 shrink-0" />Le fichier est lu sur votre ordinateur et n’est envoyé nulle part.</p>
       </div>
@@ -232,14 +232,14 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
               <span className="num w-14 shrink-0 text-sm text-muted">{formatDayShort(r.date)}</span>
               <Tip text={r.label}><span className="min-w-0 flex-1"><span className="block truncate font-medium">{r.description}</span>{r.duplicate ? <Badge><Copy />Déjà importée</Badge> : r.similar ? <Badge tone="warn"><Copy />Ressemble à « {r.similar} »</Badge> : null}<span className="sm:hidden"><Picker {...{ r, c }} onChange={(v, back) => setCategory(i, v, back)} /></span></span></Tip>
               <div className="hidden w-52 shrink-0 sm:block"><Picker {...{ r, c }} onChange={(v, back) => setCategory(i, v, back)} /></div>
-              <Money value={r.amount} sign currency={currency} className={cn("w-24 shrink-0 text-right font-semibold", r.amount > 0 && "text-good")} />
+              <Money value={r.amount} sign currency={currency} className={cn("shrink-0 text-right font-semibold sm:w-24", r.amount > 0 && "text-good")} />
             </li>); })}
           {!shown.length && <li className="flex items-center justify-center gap-2 px-3 py-10 text-muted"><Check className="size-5 text-good" />{view === "unsorted" ? "Tout est classé." : "Rien ici."}</li>}
         </ul>
         {shown.length > limit && <div className="pb-4 text-center"><Button variant="secondary" size="sm" onClick={() => setLimit((l) => l + 300)}>Afficher plus ({shown.length - limit})</Button></div>}
       </Card>
 
-      <div className="sticky bottom-[72px] z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-5 py-3.5 shadow-pop lg:bottom-4">
+      <div data-bottom-bar className="sticky bottom-[72px] z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-5 py-3.5 shadow-pop lg:bottom-4">
         <p className="flex items-center gap-2 text-sm">{unsorted ? <><Tag className="size-4 text-warn" />{plural(unsorted, "opération sans catégorie", "opérations sans catégorie")}. Vous pourrez aussi les classer plus tard.</> : <><Check className="size-4 text-good" />Tout est classé.</>}</p>
         <Button pending={busy} disabled={!chosen.length} onClick={() => { const value = toNumber(exact); if (mode === "set" && value === null) { toast.error("Indiquez le solde exact du compte."); return; } onImport(mode === "set" ? { mode, value: value! } : { mode }); }}>Importer {plural(chosen.length, "opération")}</Button>
       </div>

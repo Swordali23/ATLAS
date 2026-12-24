@@ -61,7 +61,7 @@ export function ReportPage() {
       {imported && data && <Notice tone="good" icon={CircleCheck}><div className="flex flex-wrap items-center justify-between gap-2"><span>Relevé importé. Voici où est passé votre argent.</span><Button asChild size="sm" variant="secondary"><Link href="/budget"><SlidersHorizontal />Fixer mes budgets</Link></Button></div></Notice>}
       {from > to ? <Card><Empty icon={CalendarRange} title="La date de début est après la date de fin">Corrigez l’une des deux dates pour voir le bilan.</Empty></Card> : error && !data ? <Card><ErrorState error={error} retry={() => mutate()} /></Card> : !data ? <><Skeleton className="h-36 rounded-2xl" /><Skeleton className="h-96 rounded-2xl" /></>
         : !data.count ? <Card><Empty icon={FileUp} title="Aucune opération sur cette période" action={<Button asChild><Link href="/import">Importer un relevé</Link></Button>}>Choisissez une autre période, ou importez le relevé correspondant.</Empty></Card>
-        : <Content r={data} budget={!account && budget && budget.allocated > 0 ? budget.available : undefined} account={account} />}
+        : <Content r={data} budget={!account && budget && budget.available > 0 ? budget.available : undefined} account={account} />}
     </Page>
   );
 }

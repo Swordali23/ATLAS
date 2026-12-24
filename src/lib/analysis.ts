@@ -35,7 +35,7 @@ export function regionOf(p: { symbol: string; name: string; assetType: string })
 export interface ScorePart { label: string; points: number; max: number; hint: string }
 
 /** Score de diversification sur 100 : quatre critères de 25 points. */
-export function diversification(positions: Position[], classCount: number): { score: number; parts: ScorePart[] } {
+export function diversification(positions: Position[], classes: Record<string, number>): { score: number; parts: ScorePart[] } {
   const total = positions.reduce((s, p) => s + p.value, 0);
   const world = positions.some(isWorldFund);
   const biggest = [...positions].sort((a, b) => b.value - a.value)[0];
@@ -46,11 +46,14 @@ export function diversification(positions: Position[], classCount: number): { sc
   const [topRegion, topValue] = [...regions].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
   const regionShare = total > 0 ? topValue / total : 0;
   const n = positions.length;
+  // Une classe à 1 % du patrimoine ne répartit rien.
+  const wealth = Object.values(classes).reduce((s, v) => s + Math.max(0, v), 0);
+  const classCount = Object.values(classes).filter((v) => v > 0 && v / wealth >= 0.05).length;
   const parts: ScorePart[] = [
     { label: "Nombre de lignes", max: 25, points: world ? 25 : n >= 15 ? 25 : n >= 10 ? 20 : n >= 5 ? 12 : n >= 2 ? 5 : 0, hint: world ? "Un fonds mondial suffit à répartir sur des centaines d’entreprises" : `${n} ligne${n > 1 ? "s" : ""} détenue${n > 1 ? "s" : ""}` },
     { label: "Poids de la plus grosse ligne", max: 25, points: !n ? 0 : biggestShare < 0.1 ? 25 : biggestShare < 0.2 ? 18 : biggestShare < 0.35 ? 10 : 3, hint: biggestShare > 0 ? `${biggest.name} : ${formatPercent(biggestShare, { digits: 0 })}` : "Aucune ligne isolée ne domine" },
     { label: "Répartition géographique", max: 25, points: !n ? 0 : regionShare < 0.4 ? 25 : regionShare < 0.6 ? 16 : regionShare < 0.8 ? 8 : 2, hint: topRegion ? `${topRegion} : ${formatPercent(regionShare, { digits: 0 })}` : "Exposition mondiale" },
-    { label: "Classes d’actifs", max: 25, points: classCount >= 4 ? 25 : classCount === 3 ? 19 : classCount === 2 ? 11 : 4, hint: `${classCount} classe${classCount > 1 ? "s" : ""} dans le patrimoine` },
+    { label: "Classes d’actifs", max: 25, points: classCount >= 4 ? 25 : classCount === 3 ? 19 : classCount === 2 ? 11 : 4, hint: `${classCount} classe${classCount > 1 ? "s pèsent" : " pèse"} au moins 5 % du patrimoine` },
   ];
   return { score: parts.reduce((s, p) => s + p.points, 0), parts };
 }
@@ -69,7 +72,7 @@ export function advice(i: AdviceInput): Advice[] {
   const financial = Object.entries(i.classes).filter(([k]) => k !== "Immobilier").reduce((s, [, v]) => s + Math.max(0, v), 0);
   const months = i.monthlyExpense > 0 ? i.cash / i.monthlyExpense : null;
   if (months !== null && months < 3) out.push({ id: "cash-low", tone: "warn", title: "Épargne de précaution à renforcer", text: `Vos liquidités couvrent ${months < 1 ? "moins d’un mois" : `${months.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} mois`} de dépenses. Un repère courant est de 3 à 6 mois, soit {montant} au minimum.`, amount: i.monthlyExpense * 3, href: "/objectifs", action: "Créer un objectif" });
-  if (months !== null && months > 12 && i.cash > 15_000) out.push({ id: "cash-high", tone: "info", title: "Beaucoup d’argent qui dort", text: `Vos liquidités couvrent ${Math.round(months)} mois de dépenses. Au-delà de 6 mois, l’inflation grignote ce qui n’est pas placé.`, href: "/investissements", action: "Voir les investissements" });
+  if (months !== null && months > 12 && i.cash > 15_000) out.push({ id: "cash-high", tone: "info", title: "Beaucoup d’argent qui dort", text: `Vos liquidités couvrent ${Math.round(months)} mois de dépenses. Au-delà de 6 mois, l’inflation grignote ce qui n’est pas placé.`, href: "/simulateurs?vue=epargne", action: "Simuler un placement" });
   const crypto = i.classes["Crypto"] ?? 0;
   if (financial > 0 && crypto / financial > 0.2) out.push({ id: "crypto", tone: "warn", title: "Exposition crypto élevée", text: `Les cryptos pèsent ${formatPercent(crypto / financial, { digits: 0 })} de votre patrimoine financier. C’est la classe d’actifs la plus volatile.`, href: "/investissements", action: "Voir les positions" });
   const total = i.positions.reduce((s, p) => s + p.value, 0);

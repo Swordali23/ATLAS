@@ -1,3 +1,5 @@
+import { isOfx, isQif, tableFromOfx, tableFromQif } from "./ofx";
+
 export type Cell = string | number | boolean | Date | null | undefined;
 
 /** Décode un fichier texte bancaire : UTF-8, UTF-16 ou l'encodage Windows des vieux exports. */
@@ -58,6 +60,8 @@ export function detectDelimiter(text: string): string {
 
 export function tableFromText(text: string): string[][] {
   const clean = text.replace(/^\ufeff/, "");
+  if (isOfx(clean)) return tableFromOfx(clean);
+  if (isQif(clean)) return tableFromQif(clean);
   // Ligne « sep=; » ajoutée par Excel.
   const sep = clean.match(/^"?sep=(.)"?\r?\n/i);
   if (sep) return parseCsv(clean.slice(sep[0].length), sep[1]);

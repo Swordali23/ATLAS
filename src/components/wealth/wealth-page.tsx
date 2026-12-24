@@ -42,6 +42,7 @@ export function WealthPage() {
   const add = <Menu trigger={<Button><Plus />Ajouter</Button>}><MenuItem onSelect={() => setOpen({ kind: "account", item: null })}><Wallet />Un compte ou un livret</MenuItem><MenuItem asChild><Link href="/investissements"><TrendingUp />Un placement</Link></MenuItem><MenuItem onSelect={() => setOpen({ kind: "estate", item: null })}><Building2 />Un bien immobilier</MenuItem><MenuItem onSelect={() => setOpen({ kind: "loan", item: null })}><HandCoins />Un crédit</MenuItem></Menu>;
   const classes = net ? Object.entries(net.classes).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]) : [];
   const total = sum(classes.map(([, v]) => v));
+  const overdrawn = net ? Object.entries(net.classes).filter(([, v]) => v < 0) : []; // un découvert se soustrait, il n'a pas de part
   const legend = net ? [...STRATA.filter((s) => net.history.some((d) => d[s.key] !== 0)).map((s) => ({ name: s.name, color: s.color })), ...(net.debts ? debtLegend : [])] : [];
 
   return (
@@ -56,7 +57,7 @@ export function WealthPage() {
               {net.debts > 0 && <dl className="flex gap-10"><div><dt className="text-sm text-muted">Ce que vous possédez</dt><dd className="text-xl font-semibold"><Money value={net.gross} round /></dd></div><div><dt className="text-sm text-muted">Ce que vous devez</dt><dd className="text-xl font-semibold"><Money value={net.debts} round /></dd></div></dl>}
             </div>
             {total > 0 && <div className="px-5 pt-6 sm:px-7"><div role="img" aria-label={`Répartition : ${classes.map(([k, v]) => `${k} ${formatShare(v / total)}`).join(", ")}`} className="flex h-7 gap-0.5 overflow-hidden rounded-lg">{classes.map(([k, v]) => <div key={k} title={`${k} : ${m.round(v)}`} className="min-w-1 rounded-[4px]" style={{ flexGrow: v, flexBasis: 0, background: CLASS_COLOR[k] ?? "var(--c-gray)" }} />)}</div>
-              <ul className="mt-4 flex flex-wrap gap-x-8 gap-y-3">{classes.map(([k, v]) => <li key={k}><span className="flex items-center gap-1.5 text-sm text-muted"><span className="size-2.5 rounded-[3px]" style={{ background: CLASS_COLOR[k] ?? "var(--c-gray)" }} />{k}</span><span className="font-semibold"><Money value={v} round /> <span className="font-normal text-muted">{formatShare(v / total)}</span></span></li>)}</ul></div>}
+              <ul className="mt-4 flex flex-wrap gap-x-8 gap-y-3">{classes.map(([k, v]) => <li key={k}><span className="flex items-center gap-1.5 text-sm text-muted"><span className="size-2.5 rounded-[3px]" style={{ background: CLASS_COLOR[k] ?? "var(--c-gray)" }} />{k}</span><span className="font-semibold"><Money value={v} round /> <span className="font-normal text-muted">{formatShare(v / total)}</span></span></li>)}{overdrawn.map(([k, v]) => <li key={k}><span className="block text-sm text-muted">{k}, à découvert</span><span className="font-semibold text-bad"><Money value={v} round /></span></li>)}</ul></div>}
             {net.history.length > 1 ? <><div className="mt-5 border-t border-line px-3 pt-4 sm:px-5"><Relief data={net.history} /></div><div className="px-5 pb-2 pt-3 sm:px-7">{legend.length > 1 && <Legend items={legend} />}</div><ChartTable className="sm:px-7" caption="Patrimoine net par mois" head={["Mois", "Net"]} rows={[...net.history].reverse().map((d) => [formatMonth(d.month), m.round(d.net)])} /></> : <div className="h-6" />}
           </Card>
 
