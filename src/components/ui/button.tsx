@@ -16,7 +16,7 @@ const styles = cva(
         danger: "bg-bad-fill text-white hover:brightness-95",
         link: "text-primary underline-offset-4 hover:underline",
       },
-      size: { md: "h-10 px-4", sm: "h-8 px-3 text-sm", lg: "h-12 px-6 text-base", icon: "size-10", "icon-sm": "size-8", inline: "h-auto p-0" },
+      size: { md: "h-10 px-4", sm: "h-8 px-3 text-sm", lg: "h-12 px-6 text-base", icon: "size-10", "icon-sm": "size-8", inline: "relative h-auto p-0 after:absolute after:-inset-y-2.5 after:inset-x-0" },
     },
     defaultVariants: { variant: "primary", size: "md" },
   },

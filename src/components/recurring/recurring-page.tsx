@@ -18,7 +18,7 @@ import { sum } from "@/lib/money";
 import { FREQUENCIES, monthlyCost, type Detected, type Frequency } from "@/lib/recurring";
 import type { AccountDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
-import { ForecastList } from "./forecast";
+import { ForecastList, useForecasts } from "./forecast";
 
 export interface RecurringItem { id: string; accountId: string; type: "income" | "expense"; amount: number; description: string; category: string | null; frequency: Frequency; startDate: string; nextDue: string; lastSeen: string | null; isActive: boolean; autoApply: boolean; account: { name: string; currency: string } }
 export interface RecurringData { items: RecurringItem[]; detected: Detected[] }
@@ -28,6 +28,7 @@ export const dueLabel = (day: string) => { const d = daysBetween(today(), day); 
 
 export function RecurringPage() {
   const { data, error, mutate } = useApi<RecurringData>("/api/recurring");
+  const forecasts = useForecasts();
   const [dialog, setDialog] = React.useState<{ open: boolean; item: RecurringItem | null; draft: Draft | null }>({ open: false, item: null, draft: null });
   const m = useMoney();
   const active = data?.items.filter((i) => i.isActive) ?? [];
@@ -40,7 +41,7 @@ export function RecurringPage() {
 
   return (
     <Page title="Abonnements et échéances" intro="Tout ce qui revient régulièrement : loyer, factures, salaire." actions={<Button onClick={() => setDialog({ open: true, item: null, draft: null })}><Plus />Ajouter</Button>}>
-      {error && !data ? <Card><ErrorState error={error} retry={() => mutate()} /></Card> : !data ? <Skeleton className="h-96 rounded-2xl" /> : (
+      {error && !data ? <Card><ErrorState error={error} retry={() => mutate()} /></Card> : !data || !forecasts ? <Skeleton className="h-96 rounded-2xl" /> : (
         <>
           {active.length > 0 && <Card className="flex flex-wrap items-end gap-x-12 gap-y-4 p-5 sm:p-7">
             <div><p className="text-muted">Chaque mois, il part d’office</p><p className="display text-5xl font-semibold">{m.round(out)}</p><p className="mt-1 text-muted">soit {m.round(out * 12)} par an</p></div>

@@ -8,7 +8,7 @@ import { currentMonth, monthEnd, monthStart, today } from "@/lib/dates";
 import type { ReportDto } from "@/lib/server/queries";
 import type { AccountDto, InvestmentsDto, LoanDto, NetWorthDto, RealEstateDto } from "@/lib/server/wealth";
 
-export function PdfButton({ onError }: { onError: (e: unknown) => void }) {
+export function PdfButton({ onError, disabled }: { onError: (e: unknown) => void; disabled?: boolean }) {
   const [pending, setPending] = React.useState(false);
   const run = async () => {
     setPending(true);
@@ -25,5 +25,5 @@ export function PdfButton({ onError }: { onError: (e: unknown) => void }) {
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (e) { onError(e); } finally { setPending(false); }
   };
-  return <Button variant="secondary" pending={pending} onClick={run}><FileDown />Rapport PDF</Button>;
+  return <Button variant="secondary" pending={pending} disabled={disabled} onClick={run}><FileDown />Rapport PDF</Button>;
 }
