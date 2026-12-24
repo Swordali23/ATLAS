@@ -47,12 +47,13 @@ function Categories() {
     setBusy(true);
     try { await save("POST", "/api/categories/order", { ids: [...ids, ...archived.map((c) => c.id)] }); } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }
   };
+  const show = async (c: { id: string; name: string }) => { setBusy(true); try { await save("PATCH", `/api/categories/${c.id}`, { isArchived: false }); toast.success(`« ${c.name} » est de nouveau proposée`); } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); } };
   return (
     <Card id="categories" className="scroll-mt-20 pb-3"><CardHeader title="Catégories" hint="Renommer une catégorie met à jour toutes ses opérations."><Button size="sm" onClick={() => setDialog({ category: null })}><Plus />Nouvelle catégorie</Button></CardHeader>
       <div className="px-5 pt-3"><Segmented size="sm" label="Type de catégorie" value={kind} onChange={setKind} options={[{ value: "expense", label: "Dépenses" }, { value: "income", label: "Revenus" }]} /></div>
       {!loaded ? <Skeleton className="m-5 h-64" /> : <ul className="grid px-2 pt-2 md:grid-cols-2 md:gap-x-4">{[...shown, ...archived].map((c) => { const i = shown.indexOf(c); return (
         <li key={c.id} className="group flex items-center gap-1 rounded-xl px-1 hover:bg-sunken/60"><button type="button" onClick={() => setDialog({ category: c })} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left"><IconTile icon={c.icon} color={c.color} /><span className="min-w-0 break-words font-medium leading-tight">{c.name}</span>{c.isArchived && <Badge>Masquée</Badge>}{c.isNeutral && <Badge>Hors budget</Badge>}</button>
-          {i >= 0 && <span className="flex transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"><Button size="icon-sm" variant="ghost" disabled={busy || i === 0} aria-label={`Monter ${c.name}`} onClick={() => move(i, -1)}><ArrowUp /></Button><Button size="icon-sm" variant="ghost" disabled={busy || i === shown.length - 1} aria-label={`Descendre ${c.name}`} onClick={() => move(i, 1)}><ArrowDown /></Button></span>}</li>); })}</ul>}
+          {i >= 0 && <span className="flex transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"><Button size="icon-sm" variant="ghost" disabled={busy || i === 0} aria-label={`Monter ${c.name}`} onClick={() => move(i, -1)}><ArrowUp /></Button><Button size="icon-sm" variant="ghost" disabled={busy || i === shown.length - 1} aria-label={`Descendre ${c.name}`} onClick={() => move(i, 1)}><ArrowDown /></Button></span>}{c.isArchived && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void show(c)}>Réafficher</Button>}</li>); })}</ul>}
       {dialog && <CategoryDialog open onOpenChange={() => setDialog(null)} category={dialog.category} kind={kind} />}
     </Card>
   );

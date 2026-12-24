@@ -31,12 +31,16 @@ export function PortfolioDialog({ portfolio, onOpenChange, onCreated }: { portfo
     insurer: av?.assureur ?? "", paid: fromNumber(av?.versementsTotal || null), value: fromNumber(av?.valeurRachat || null), rate: fromNumber(av?.tauxRendement), fund: av?.typeFond ?? "mixte", fees: fromNumber(av?.fraisGestion ?? 0.8),
   }));
   const life = s.type === "ASSURANCE_VIE";
+  // Les espèces d'une vente restent dans le contrat : elles se voient et se corrigent, même en assurance vie.
+  const withCash = !life || (portfolio?.cash ?? 0) > 0;
   const submit = async () => {
     if (life && !s.insurer.trim()) throw new Error("Indiquez l’assureur.");
     if (life && !s.opened) throw new Error("Indiquez la date d’ouverture : elle détermine la fiscalité.");
+    if (life && (toNumber(s.fees) ?? 0) > 10) throw new Error("Les frais ne peuvent pas dépasser 10 % par an.");
+    if (life && Math.abs(toNumber(s.rate) ?? 0) > 100) throw new Error("Le rendement ne peut pas dépasser 100 % par an.");
     const name = s.name.trim() || PORTFOLIO_LABELS[s.type];
     const body = {
-      name, type: s.type, currency: life ? "EUR" : s.currency, color: s.color, cash: life ? 0 : zeroPlus(s.cash, "Espèces"), openedAt: s.opened || null,
+      name, type: s.type, currency: life ? "EUR" : s.currency, color: s.color, ...(withCash && { cash: zeroPlus(s.cash, "Espèces") }), openedAt: s.opened || null,
       ...(life && { assuranceVie: { assureur: s.insurer.trim(), dateOuverture: s.opened, versementsTotal: zeroPlus(s.paid, "Versements"), valeurRachat: zeroPlus(s.value, "Valeur"), tauxRendement: s.rate.trim() ? toNumber(s.rate) : null, typeFond: s.fund, fraisGestion: zeroPlus(s.fees, "Frais") } }),
     };
     const saved = await save<{ id: string }>(portfolio ? "PATCH" : "POST", portfolio ? `/api/portfolios/${portfolio.id}` : "/api/portfolios", body);
@@ -48,7 +52,8 @@ export function PortfolioDialog({ portfolio, onOpenChange, onCreated }: { portfo
       <div className="grid gap-4 sm:grid-cols-2"><Field label="Type"><Select value={s.type} onChange={(type) => set({ type })} options={Object.entries(PORTFOLIO_LABELS).map(([value, label]) => ({ value, label }))} /></Field><Field label="Nom"><Input value={s.name} onChange={(e) => set({ name: e.target.value })} placeholder={PORTFOLIO_LABELS[s.type]} maxLength={60} /></Field></div>
       {life ? <>
         <div className="grid gap-4 sm:grid-cols-2"><Field label="Assureur"><Input value={s.insurer} onChange={(e) => set({ insurer: e.target.value })} maxLength={60} /></Field><Field label="Date d’ouverture"><Input type="date" max={today()} value={s.opened} onChange={(e) => set({ opened: e.target.value })} /></Field></div>
-        <div className="grid grid-cols-2 gap-4"><Field label="Total versé"><AmountInput value={s.paid} onValue={(paid) => set({ paid })} /></Field><Field label="Valeur actuelle"><AmountInput value={s.value} onValue={(value) => set({ value })} /></Field></div>
+        <div className="grid grid-cols-2 gap-4"><Field label="Total versé"><AmountInput value={s.paid} onValue={(paid) => set({ paid })} /></Field><Field label="Valeur actuelle" hint={!s.value.trim() ? "Vide : calculée avec vos lignes." : undefined}><AmountInput value={s.value} onValue={(value) => set({ value })} /></Field></div>
+        {withCash && <Field label="Espèces du contrat" hint={s.value.trim() ? "Déjà comprises dans la valeur actuelle." : "L’argent des ventes, pas encore replacé."}><AmountInput value={s.cash} onValue={(cash) => set({ cash })} placeholder="0,00" /></Field>}
         <div className="grid gap-4 sm:grid-cols-3"><Field label="Supports"><Select value={s.fund} onChange={(fund) => set({ fund })} options={[{ value: "euros", label: "Fonds euros" }, { value: "UC", label: "Unités de compte" }, { value: "mixte", label: "Les deux" }]} /></Field><Field label="Frais par an"><AmountInput suffix="%" value={s.fees} onValue={(fees) => set({ fees })} /></Field><Field label="Rendement" optional><AmountInput suffix="%" value={s.rate} onValue={(rate) => set({ rate })} /></Field></div>
       </> : <>
         <div className="grid grid-cols-2 gap-4"><Field label="Espèces disponibles" optional><AmountInput suffix={symbolOf(s.currency)} value={s.cash} onValue={(cash) => set({ cash })} placeholder="0,00" /></Field><Field label="Devise"><Select value={s.currency} onChange={(currency) => set({ currency })} options={CURRENCIES} /></Field></div>

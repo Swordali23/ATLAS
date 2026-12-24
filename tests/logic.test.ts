@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { advice, diversification, regionOf } from "@/lib/analysis";
-import { budgetChanges, budgetFor, budgetState, carryOver, daysLeft, monthProgress, suggestBudget } from "@/lib/budget";
+import { budgetChanges, budgetFor, budgetState, carryOver, daysLeft, monthProgress, nextChange, suggestBudget } from "@/lib/budget";
 import { addMonthsToDay, formatPeriod, isValidDay, monthRange, monthTicks } from "@/lib/dates";
 import { applyOperation, lifeInsurance, revertOperation } from "@/lib/holdings";
 import { borrowable, loanStatus, monthlyPayment, schedule } from "@/lib/loans";
 import { parseAmount, parseAmountExpression, round2, sum } from "@/lib/money";
 import { monthsToGoal, project, requiredMonthly } from "@/lib/projection";
-import { detectRecurring, dueDates, forecast, nextDue, type Occurrence } from "@/lib/recurring";
-import { asSaving, asSpending, byCategory, cumulative, previousPeriod, totals, type ReportTx, trend, categoryMonths, joinSplits } from "@/lib/report";
+import { detectRecurring, dueDates, forecast, nextDue, resumeOn, type Occurrence } from "@/lib/recurring";
+import { asSaving, asSpending, biggestExpenses, byCategory, cumulative, isCovered, previousPeriod, samePoint, totals, type ReportTx, trend, categoryMonths, joinSplits } from "@/lib/report";
 
 describe("budget", () => {
   const lines = [{ month: "2026-03", amount: 300 }, { month: "2026-06", amount: 400 }];
@@ -20,6 +20,13 @@ describe("budget", () => {
     expect(["2026-02", "2026-03", "2026-04", "2026-05", "2026-06"].map((m) => budgetFor(next, m))).toEqual([300, 300, 999, 300, 400]);
     const first = apply([], "2026-04", 50, "only");
     expect(["2026-03", "2026-04", "2026-05"].map((m) => budgetFor(first, m))).toEqual([0, 50, 0]);
+  });
+  it("« chaque mois » garde les mois réglés autrement", () => {
+    // Octobre seulement à 200, janvier seulement à 300, 100 le reste du temps.
+    const mixed = [{ month: "2026-08", amount: 100 }, { month: "2026-10", amount: 200 }, { month: "2026-11", amount: 100 }, { month: "2027-01", amount: 300 }, { month: "2027-02", amount: 100 }];
+    const next = apply(mixed, "2026-09", 60, "from");
+    expect(["2026-08", "2026-09", "2026-10", "2026-11", "2026-12", "2027-01", "2027-02"].map((m) => budgetFor(next, m))).toEqual([100, 60, 200, 60, 60, 300, 60]);
+    expect([nextChange(next, "2026-09"), nextChange(next, "2027-02")]).toEqual([{ month: "2026-10", amount: 200 }, null]);
   });
   it("reporte le reste et les dépassements", () => {
     expect(carryOver(lines, { "2026-03": 250, "2026-04": 380, "2026-05": 300 }, "2026-06")).toBe(-30);
@@ -38,6 +45,9 @@ describe("budget", () => {
 });
 
 describe("échéances", () => {
+  it("reprend après une pause à la prochaine date, sans rattraper", () => {
+    expect([resumeOn("2026-08-31", "monthly", "2026-12-24", 31), resumeOn("2026-12-24", "weekly", "2026-12-24"), resumeOn("2027-03-01", "yearly", "2026-12-24")]).toEqual(["2026-12-31", "2026-12-24", "2027-03-01"]);
+  });
   it("garde le 31 malgré les mois courts", () => {
     expect(dueDates("2026-01-31", "monthly", "2026-05-31", 31)).toEqual(["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31"]);
     expect(nextDue("2024-02-29", "yearly", 29)).toBe("2025-02-28");
@@ -254,5 +264,23 @@ describe("argent mis de côté", () => {
     const tx = (t: Partial<ReportTx> & { toAccountId?: string }) => asSaving({ id: "1", date: "2026-12-01", description: "x", type: "expense", amount: 100, category: "Courses", accountId: "courant", ...t }, rule);
     const t = totals([tx({}), tx({ type: "transfer", amount: 400, toAccountId: "livret" }), tx({ type: "transfer", amount: 150, accountId: "livret", toAccountId: "courant" })], (c) => (c === "Épargne" ? "savings" : false));
     expect([t.expense, t.saved]).toEqual([100, 250]);
+  });
+});
+
+describe("comparaison avec la période d'avant", () => {
+  it("s'arrête au même jour du mois", () => {
+    expect([samePoint("2026-12-01", "2026-12-31", "2026-12-24"), samePoint("2026-07-01", "2026-12-31", "2026-12-24"), samePoint("2026-03-01", "2026-03-31", "2026-03-31"), samePoint("2026-12-10", "2026-12-29", "2026-12-12")]).toEqual(["2026-11-24", "2026-06-24", "2026-02-28", "2026-11-22"]);
+  });
+  it("demande des relevés sur toute la période", () => {
+    const on = (...d: string[]) => d.map((date) => ({ date }));
+    expect(isCovered(on("2026-01-03", "2026-02-10", "2026-03-09"), "2026-01-01", "2026-03-31")).toBe(true);
+    expect(isCovered(on("2026-01-03", "2026-03-09"), "2026-01-01", "2026-03-31")).toBe(false);
+    expect(isCovered(on("2026-05-20"), "2026-05-01", "2026-05-31")).toBe(false);
+    expect(isCovered(on("2025-11-02", "2026-05-20"), "2026-05-01", "2026-05-31")).toBe(true);
+  });
+  it("met un loyer répété sur une ligne", () => {
+    const op = (date: string, description: string, amount: number): ReportTx => ({ id: date + description, date, description, amount, category: "Logement", type: "expense" });
+    const list = biggestExpenses([op("2026-10-02", "Loyer octobre", 890), op("2026-11-02", "Loyer novembre", 890), op("2026-11-09", "Fnac", 400), op("2026-11-19", "Fnac", 320)], () => false, 6);
+    expect(list.map((x) => [x.description, x.amount, x.times])).toEqual([["Loyer novembre", 890, 2], ["Fnac", 400, 1], ["Fnac", 320, 1]]);
   });
 });

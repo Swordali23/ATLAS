@@ -20,10 +20,15 @@ export function budgetFor(lines: BudgetLine[], month: Month): number {
 /**
  * Lignes à écrire quand on change un budget.
  * « Seulement ce mois » rétablit l'ancien montant le mois suivant.
+ * « Chaque mois » remplace l'ancien montant partout ensuite, sans toucher aux mois réglés autrement.
  */
 export function budgetChanges(lines: BudgetLine[], month: Month, amount: number, scope: "from" | "only"): BudgetLine[] {
   const changes: BudgetLine[] = [{ month, amount }];
   const sorted = [...lines].sort((a, b) => a.month.localeCompare(b.month));
+  if (scope === "from") {
+    const old = budgetFor(lines, month);
+    for (const l of sorted) if (l.month > month && l.amount === old) changes.push({ month: l.month, amount });
+  }
   if (scope === "only") {
     const next = addMonths(month, 1);
     if (!lines.some((l) => l.month === next)) changes.push({ month: next, amount: budgetFor(lines, next) });
@@ -31,6 +36,12 @@ export function budgetChanges(lines: BudgetLine[], month: Month, amount: number,
     if (!sorted.length || sorted[0].month >= month) changes.push({ month: BEFORE, amount: sorted[0]?.amount ?? 0 });
   }
   return changes;
+}
+
+/** Prochain mois réglé à un autre montant que celui de ce mois. */
+export function nextChange(lines: BudgetLine[], month: Month): BudgetLine | null {
+  const now = budgetFor(lines, month);
+  return [...lines].sort((a, b) => a.month.localeCompare(b.month)).find((l) => l.month > month && l.amount !== now) ?? null;
 }
 
 /** Reste (ou dépassement) reporté des mois précédents, 12 mois au plus. */

@@ -22,14 +22,14 @@ export function AllocateDialog({ open, onOpenChange, budget }: { open: boolean; 
 
 function Form({ onOpenChange, budget }: { onOpenChange: (v: boolean) => void; budget: BudgetDto }) {
   const m = useMoney();
-  const items = budget.items.filter((c) => !c.isArchived && (!c.isNeutral || c.slug === "Épargne"));
+  const items = budget.items.filter((c) => (!c.isArchived || c.budget > 0) && (!c.isNeutral || c.slug === "Épargne"));
   const first = budget.allocated === 0;
   const [income, setIncome] = React.useState(fromNumber(Math.round(Math.max(budget.income, budget.averageIncome)) || null));
   const [values, setValues] = React.useState<Record<string, string>>(() => Object.fromEntries(items.map((c) => [c.id, fromNumber((first ? c.suggestion : c.budget) || null)])));
   const total = sum(items.map((c) => Math.max(0, toNumber(values[c.id] ?? "") ?? 0)));
   const base = toNumber(income) ?? 0;
   const rest = round2(base - total);
-  const suggest = () => setValues(Object.fromEntries(items.map((c) => [c.id, fromNumber(c.suggestion || null)])));
+  const suggest = () => setValues(Object.fromEntries(items.map((c) => [c.id, c.suggestion ? fromNumber(c.suggestion) : values[c.id] ?? ""])));
   const submit = async () => {
     const changed = items.map((c) => ({ categoryId: c.id, amount: values[c.id]?.trim() ? toNumber(values[c.id]) : 0, before: c.budget, name: c.name }));
     const bad = changed.find((c) => c.amount === null || c.amount < 0);
@@ -47,7 +47,7 @@ function Form({ onOpenChange, budget }: { onOpenChange: (v: boolean) => void; bu
         </div>
         <Meter label="Part du revenu répartie" value={total} max={base} tone={rest < 0 ? "over" : "ok"} />
       </div>
-      {budget.hasHistory && <Button variant="soft" size="sm" onClick={suggest}><Sparkles />Reprendre mes moyennes</Button>}
+      {budget.hasHistory && <Button variant="soft" size="sm" onClick={suggest}><Sparkles />Reprendre mes moyennes, arrondies</Button>}
       <ul className="space-y-1">
         {items.map((c) => (
           <li key={c.id} className="flex items-center gap-3 py-1">

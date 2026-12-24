@@ -6,8 +6,8 @@ const operation = { date: "2026-03-02", type: "buy", symbol: "AI.PA", name: "Air
 const data: SummaryInput = {
   value: 4000, cost: 3500, gain: 500, gainPercent: 0.1429, realized: 0, dividends: 40,
   portfolios: [
-    { name: "PEA", type: "PEA", openedAt: "2020-05-04", value: 3000, cost: 2568, gain: 432, gainPercent: 0.1682, cash: 768, currency: "EUR", assuranceVie: null, holdings: [line], operations: [operation] },
-    { name: "Mon contrat", type: "ASSURANCE_VIE", openedAt: null, value: 1000, cost: 932, gain: 68, gainPercent: 0.073, cash: 0, currency: "EUR", assuranceVie: { dateOuverture: "2018-01-15", valeurRachat: 1000 }, holdings: [], operations: [] },
+    { whole: false, name: "PEA", type: "PEA", openedAt: "2020-05-04", value: 3000, cost: 2568, gain: 432, gainPercent: 0.1682, cash: 768, currency: "EUR", assuranceVie: null, holdings: [line], operations: [operation] },
+    { whole: true, name: "Mon contrat", type: "ASSURANCE_VIE", openedAt: null, value: 1000, cost: 932, gain: 68, gainPercent: 0.073, cash: 0, currency: "EUR", assuranceVie: { dateOuverture: "2018-01-15", valeurRachat: 1000 }, holdings: [], operations: [] },
   ],
 };
 const make = (amounts: boolean, d = data) => investmentsSummary(d, { today: "2026-12-24", amounts, labels: { PEA: "PEA", ASSURANCE_VIE: "Assurance vie" } });

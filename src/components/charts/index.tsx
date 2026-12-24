@@ -86,7 +86,7 @@ export function Relief({ data, height = 260 }: { data: StrataPoint[]; height?: n
           return <TipBox title={formatMonth(d.month)} footer={d.estimated ? "Reconstitué à partir de vos opérations" : undefined} rows={[...STRATA.filter((s) => d[s.key] !== 0).map((s) => ({ name: s.name, value: m.round(d[s.key]), color: s.color })), ...(d.debts ? [{ name: "Crédits", value: m.round(-d.debts), color: "var(--stratum-debt)" }] : []), { name: "Patrimoine net", value: m.round(d.net), strong: true, color: debts ? NET_LINE : undefined }]} />;
         }} />
         {layers.map((s) => <Area key={s.key} dataKey={s.key} name={s.name} stackId="s" type="monotone" stroke="var(--surface)" strokeWidth={2} fill={s.color} fillOpacity={1} isAnimationActive={false} activeDot={false} />)}
-        {debts && <Area dataKey="below" name="Crédits" stackId="s" type="monotone" stroke="var(--surface)" strokeWidth={2} fill="var(--stratum-debt)" fillOpacity={1} isAnimationActive={false} activeDot={false} />}
+        {debts && <Area dataKey="below" name="Crédits" stackId="below" type="monotone" stroke="var(--surface)" strokeWidth={2} fill="var(--stratum-debt)" fillOpacity={1} isAnimationActive={false} activeDot={false} />}
         {debts && <ReferenceLine y={0} stroke="var(--line-strong)" />}
         {debts && <Line dataKey="net" name="Patrimoine net" type="monotone" stroke={NET_LINE} strokeWidth={2.5} dot={false} activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2, fill: NET_LINE }} isAnimationActive={false} />}
       </ComposedChart>

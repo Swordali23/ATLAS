@@ -25,7 +25,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Premier affichage sans attendre les cours : derniers cours connus d'abord, mise à jour ensuite (0,6 s, même sur un réseau qui ne répond pas)
 - Rapide sur la durée : avec 12 000 opérations, chaque écran répond en moins de 0,4 s
 - Message clair quand Atlas est arrêté, et reprise de la page dès qu'il est relancé
-- Cinq relectures (calculs, interface) et un essai complet par un regard neuf : 70 défauts corrigés, chaque règle de calcul couverte par un test
+- Cinq relectures (calculs, interface) et deux essais complets par un regard neuf : 85 défauts corrigés, chaque règle de calcul couverte par un test
 
 ## Limites connues
 
@@ -40,6 +40,10 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 
 ## Choix faits
 
+- Un budget changé « chaque mois » garde les mois réglés autrement, et l'écran le dit.
+- Une échéance remise en marche reprend à sa prochaine date : les mois de pause ne sont pas enregistrés.
+- Le bilan ne se compare à la période d'avant que si les relevés la couvrent en entier.
+- Une assurance vie sans valeur saisie vaut la somme de ses lignes et de ses espèces, ou à défaut le total versé.
 - L'argent mis de côté (catégorie Épargne, virement vers un livret) ne compte ni dans les dépenses ni dans le reste à dépenser.
 - Une vente ou un dividende va par défaut dans les espèces du portefeuille : l'argent reste dans le patrimoine.
 - Pas d'assistant IA intégré : il serait facturé à l'usage, en plus de l'abonnement Claude. Le résumé à copier le remplace, et Atlas n'envoie rien.

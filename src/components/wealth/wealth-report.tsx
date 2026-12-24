@@ -1,7 +1,7 @@
 import { Document, Page, Polygon, Polyline, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import * as React from "react";
 import { formatDayLong, formatMonth, monthOf, today } from "@/lib/dates";
-import { formatMoney, formatMoneyRound, formatPercent, formatQuantity, sum } from "@/lib/money";
+import { formatMoney, formatMoneyRound, formatPercent, formatQuantity, round2, sum } from "@/lib/money";
 import type { ReportDto } from "@/lib/server/queries";
 import type { AccountDto, InvestmentsDto, LoanDto, NetWorthDto, RealEstateDto } from "@/lib/server/wealth";
 
@@ -34,6 +34,9 @@ function Curve({ net }: { net: NetWorthDto }) {
     <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4 }}><Text style={s.muted}>{t(formatMonth(data[0].month))} : {eur0(data[0].net)}</Text><Text style={s.muted}>{t(formatMonth(data[data.length - 1].month))} : {eur0(data[data.length - 1].net)}</Text></View></View>;
 }
 
+/** Ce que le total compte en plus des titres : espèces, ou le reste d'un contrat suivi par sa valeur. */
+const rest = (p: InvestmentsDto["portfolios"][number]) => { const v = round2(p.value - sum(p.holdings.map((h) => h.value))); return v ? [[p.whole ? "Autres supports du contrat" : "Espèces", "", eur(v), "", ""]] : []; };
+
 export function WealthReport({ net, accounts, investments, loans, estates, report }: { net: NetWorthDto; accounts: AccountDto[]; investments: InvestmentsDto; loans: LoanDto[]; estates: RealEstateDto[]; report: ReportDto }) {
   const classes = Object.entries(net.classes).filter(([, v]) => v !== 0).sort((a, b) => b[1] - a[1]);
   const total = sum(classes.map(([, v]) => Math.max(0, v)));
@@ -45,10 +48,10 @@ export function WealthReport({ net, accounts, investments, loans, estates, repor
         <Curve net={net} />
         <Table title="Répartition" head={["Classe", "Montant", "Part"]} widths={[60, 22, 18]} rows={classes.map(([k, v]) => [k, eur0(v), v > 0 ? pct(v / total) : ""])} />
         <Table title="Comptes" head={["Compte", "Banque", "Solde"]} widths={[50, 25, 25]} rows={accounts.map((a) => [a.name, a.institution ?? "", eur(a.balance, a.currency)])} total={["Total", "", eur(net.cash)]} />
-        {investments.portfolios.map((p) => p.holdings.length ? <Table key={p.id} title={p.name} head={["Titre", "Quantité", "Valeur", "Gain ou perte", "%"]} widths={[42, 13, 17, 17, 11]} rows={p.holdings.map((h) => [h.name, formatQuantity(h.quantity), eur(h.value), eur(h.gain), pct(h.gainPercent, true)])} total={["Total", "", eur(p.value), eur(p.gain), pct(p.gainPercent, true)]} />
+        {investments.portfolios.map((p) => p.holdings.length ? <Table key={p.id} title={p.name} head={["Titre", "Quantité", "Valeur", "Gain ou perte", "%"]} widths={[42, 13, 17, 17, 11]} rows={[...p.holdings.map((h) => [h.name, formatQuantity(h.quantity), eur(h.value), eur(h.gain), pct(h.gainPercent, true)]), ...rest(p)]} total={["Total", "", eur(p.value), eur(p.gain), pct(p.gainPercent, true)]} />
           : <Table key={p.id} title={p.name} head={["Contrat", "Versé", "Valeur", "Gain ou perte"]} widths={[40, 20, 20, 20]} rows={[[p.assuranceVie?.assureur ?? p.name, eur(p.cost), eur(p.value), eur(p.gain)]]} />)}
-        <Table title="Immobilier" head={["Bien", "Acheté", "Valeur", "Reste à rembourser"]} widths={[40, 18, 18, 24]} rows={estates.map((e) => [e.name, eur0(e.purchasePrice), eur0(e.currentValue), e.loan ? eur0(e.loan.remaining) : ""])} />
-        <Table title="Crédits" head={["Crédit", "Mensualité", "Fin", "Reste dû"]} widths={[40, 18, 22, 20]} rows={loans.map((l) => [l.name, eur(l.payment), formatMonth(monthOf(l.endDate)), eur0(l.remaining)])} />
+        <Table title="Immobilier" head={["Bien", "Acheté", "Valeur", "Reste à rembourser"]} widths={[40, 18, 18, 24]} rows={estates.map((e) => [e.name, eur0(e.purchasePrice), e.purchaseDate > today() ? "à venir" : eur0(e.currentValue), e.loan ? eur0(e.loan.remaining) : ""])} />
+        <Table title="Crédits" head={["Crédit", "Mensualité", "Fin", "Reste dû"]} widths={[40, 18, 22, 20]} rows={loans.map((l) => [l.name, eur(l.payment), formatMonth(monthOf(l.endDate)), l.releasedOn > today() ? "à venir" : l.finished ? "remboursé" : eur0(l.remaining)])} />
         {report.count > 0 && <Table title={`Dépenses de ${formatMonth(monthOf(report.from)).toLowerCase()}`} head={["Catégorie", "Montant", "Part"]} widths={[60, 22, 18]} rows={report.expenses.map((c) => [c.name, eur(c.total), pct(c.share)])} total={["Total", eur(report.totals.expense), ""]} />}
         <View style={s.footer} fixed><Text>Document établi avec Atlas à partir de vos saisies et des derniers cours connus.</Text><Text render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} /></View>
       </Page>

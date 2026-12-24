@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { AmountInput, Field, fromNumber, toNumber } from "@/components/ui/fields";
 import { Menu, MenuItem, Popover } from "@/components/ui/menu";
 import { errorMessage, save, replaceUrl, useApi } from "@/lib/client";
-import { currentMonth, isValidMonth, formatMonthName, monthEnd, monthStart } from "@/lib/dates";
+import { currentMonth, isValidMonth, formatMonth, formatMonthName, monthEnd, monthStart } from "@/lib/dates";
 import { plural } from "@/lib/text";
 import type { BudgetDto } from "@/lib/server/queries";
 import { cn } from "@/lib/utils";
@@ -131,7 +131,11 @@ function BudgetEditor({ c, month }: { c: Item; month: string }) {
     const amount = value.trim() === "" ? 0 : toNumber(value);
     if (amount === null || amount < 0) { toast.error("Indiquez un montant positif."); return; }
     setPending(true);
-    try { await save("PUT", "/api/budget", { month, scope, items: [{ categoryId: c.id, amount }] }); setOpen(false); toast.success(amount ? `${c.name} : ${m.round(amount)} par mois` : `Plus de limite pour ${c.name}`); }
+    try { const saved = await save<BudgetDto>("PUT", "/api/budget", { month, scope, items: [{ categoryId: c.id, amount }] });
+      setOpen(false);
+      const next = scope === "from" ? saved.items.find((x) => x.id === c.id)?.next : null, when = scope === "only" ? `en ${formatMonth(month).toLowerCase()}` : "par mois";
+      toast.success(amount ? `${c.name} : ${m.round(amount)} ${when}` : scope === "only" ? `Pas de limite pour ${c.name} ${when}` : `Plus de limite pour ${c.name}`, next ? { description: `${formatMonth(next.month)} garde le montant déjà fixé : ${m.round(next.amount)}.` } : undefined);
+    }
     catch (err) { toast.error(errorMessage(err)); } finally { setPending(false); }
   };
   return (

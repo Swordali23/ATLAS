@@ -105,12 +105,12 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
       const usual = round2((sum(net.filter((t) => t.category === category && past.includes(monthOf(t.date))).map((t) => t.amount)) / past.length) * length);
       return { category, usual, total: sum(net.filter((t) => t.date >= from && t.category === category).map((t) => t.amount)) };
     }).filter((c) => c.usual > 0 && c.total > c.usual * 1.4 && c.total - c.usual >= 50).sort((a, b) => b.total - b.usual - (a.total - a.usual));
-    for (const c of spikes.slice(0, 3)) list.push({ id: `spike:${c.category}:${from}:${to}`, group: "verify", title: `${c.category} : plus que d’habitude`, text: `{0} sur cette période, contre {1} en moyenne pour la même durée.`, amounts: [c.total, c.usual], href: link({ categorie: c.category }), action: "Voir le détail" });
+    for (const c of spikes.slice(0, 3)) list.push({ id: `spike:${c.category}:${monthOf(end)}`, group: "verify", title: `${c.category} : plus que d’habitude`, text: `{0} sur cette période, contre {1} en moyenne pour la même durée.`, amounts: [c.total, c.usual], href: link({ categorie: c.category }), action: "Voir le détail" });
   }
 
   // 5. Pistes d'économies.
   const fees = net.filter((t) => t.date >= from && t.category === names.fees);
-  if (sum(fees.map((t) => t.amount)) >= 1) list.push({ id: `fees:${from}:${to}`, group: "save", title: "Frais bancaires", text: `{0} sur cette période, en ${fees.length} opération${fees.length > 1 ? "s" : ""}. Demandez à votre banque à quoi ils correspondent : certains se négocient.`, amounts: [sum(fees.map((t) => t.amount))], href: link({ categorie: names.fees! }), action: "Voir le détail" });
+  if (sum(fees.map((t) => t.amount)) >= 1) list.push({ id: `fees:${monthOf(end)}`, group: "save", title: "Frais bancaires", text: `{0} sur cette période, en ${fees.length} opération${fees.length > 1 ? "s" : ""}. Demandez à votre banque à quoi ils correspondent : certains se négocient.`, amounts: [sum(fees.map((t) => t.amount))], href: link({ categorie: names.fees! }), action: "Voir le détail" });
   const cost = (d: Detected) => monthlyCost(d.amount, d.frequency);
   const label = (d: Detected) => cleanLabel(d.description);
   for (const f of FAMILIES) {
@@ -125,7 +125,7 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
     const by = new Map<string, number>();
     for (const t of small) by.set(cleanLabel(t.description), (by.get(cleanLabel(t.description)) ?? 0) + 1);
     const [top, times] = [...by].sort((a, b) => b[1] - a[1])[0];
-    list.push({ id: `small:${from}:${to}`, group: "save", title: "Les petits achats s’additionnent", text: `${small.length} achats de moins de 10 € font {0} sur cette période${times > 2 ? `, surtout ${top} (${times} fois)` : ""}.`, amounts: [smallTotal], href: link({}), action: "Voir les opérations" });
+    list.push({ id: `small:${monthOf(end)}`, group: "save", title: "Les petits achats s’additionnent", text: `${small.length} achats de moins de 10 € font {0} sur cette période${times > 2 ? `, surtout ${top} (${times} fois)` : ""}.`, amounts: [smallTotal], href: link({}), action: "Voir les opérations" });
   }
   return { list, subscriptions: recurring.map((d) => ({ name: label(d), monthly: cost(d), frequency: FREQUENCIES[d.frequency].label.toLowerCase() })), months: past.length };
 }
