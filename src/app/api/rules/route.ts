@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { merchantKey } from "@/lib/import";
+import { isGeneric, merchantKey } from "@/lib/import";
 import { normalize } from "@/lib/text";
 import { ApiError, f, route } from "@/lib/server/api";
 import { prisma } from "@/lib/prisma";
@@ -12,6 +12,8 @@ export const POST = route(async ({ body }) => {
   const pattern = merchantKey(label);
   if (normalize(pattern).length < 2) throw new ApiError("Ce libellé est trop court pour servir de règle.");
   if (!(await prisma.category.findFirst({ where: { name: category, kind } }))) throw new ApiError("Cette catégorie n’existe plus.", 404);
+  // Classer un chèque ne dit rien des autres.
+  if (isGeneric(pattern)) return { updated: 0, pattern: null };
   return prisma.$transaction(async (tx) => {
     await tx.categoryRule.upsert({ where: { pattern_kind: { pattern, kind } }, update: { category }, create: { pattern, kind, category } });
     if (!applyToExisting) return { updated: 0, pattern };

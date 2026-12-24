@@ -29,10 +29,13 @@ export async function adjust(tx: Tx, accountId: string, delta: number) {
 }
 
 export async function checkEntry(tx: Tx, e: Entry) {
-  if (!(await tx.account.findUnique({ where: { id: e.accountId } }))) throw new ApiError("Ce compte n’existe plus.", 404);
+  const from = await tx.account.findUnique({ where: { id: e.accountId } });
+  if (!from) throw new ApiError("Ce compte n’existe plus.", 404);
   if (e.type === "transfer") {
     if (!e.toAccountId) throw new ApiError("Choisissez le compte qui reçoit le virement.");
     if (e.toAccountId === e.accountId) throw new ApiError("Un virement doit relier deux comptes différents.");
-    if (!(await tx.account.findUnique({ where: { id: e.toAccountId } }))) throw new ApiError("Le compte qui reçoit le virement n’existe plus.", 404);
+    const to = await tx.account.findUnique({ where: { id: e.toAccountId } });
+    if (!to) throw new ApiError("Le compte qui reçoit le virement n’existe plus.", 404);
+    if (to.currency !== from.currency) throw new ApiError(`Ces comptes n’ont pas la même devise (${from.currency} et ${to.currency}). Saisissez une dépense sur l’un et un revenu sur l’autre, dans la catégorie « Virement interne ».`);
   }
 }

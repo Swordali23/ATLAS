@@ -87,6 +87,7 @@ function Todo({ budget, recent, net }: { budget: BudgetDto | undefined; recent: 
   const { data: badges } = useApi<{ alerts: number; unsorted: number }>("/api/badges");
   const { data: imports } = useApi<{ periodEnd: string }[]>("/api/imports");
   const items: { icon: LucideIcon; text: string; href: string; tone?: "warn" }[] = [];
+  if (net.missingRates.length) items.push({ icon: CloudOff, text: `Taux de change inconnu pour ${net.missingRates.join(", ")} : ces montants sont comptés un pour un`, href: "/patrimoine" });
   if (net.offline) items.push({ icon: CloudOff, text: "Cours indisponibles : derniers prix connus utilisés", href: "/investissements" });
   if (badges?.alerts) items.push({ icon: BellRing, text: `${plural(badges.alerts, "alerte de prix atteinte", "alertes de prix atteintes")}`, href: "/investissements", tone: "warn" });
   for (const c of budget?.items.filter((x) => x.state === "over" && !x.isNeutral && x.budget > 0).slice(0, 2) ?? []) items.push({ icon: CircleAlert, text: `Budget ${c.name} dépassé`, href: "/budget", tone: "warn" });

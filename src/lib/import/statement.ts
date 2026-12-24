@@ -53,8 +53,13 @@ function classify(cell: Cell): { role: Role; weight: number } {
   const has = (...words: string[]) => words.some((w) => new RegExp(`\\b${w}\\b`).test(h));
   if (!h || h.length > 45) return { role: "other", weight: 0 };
 
-  if (has("solde", "balance", "accountbalance")) return { role: "balance", weight: 1 };
+  if (has("solde", "balance", "accountbalance", "saldo")) return { role: "balance", weight: 1 };
+  if (is("net", "montant net", "net amount")) return { role: "amount", weight: 6 };
+  if (is("avant commission", "brut", "gross", "montant brut", "gross amount")) return { role: "amount", weight: 5 };
+  if (is("source amount after fees")) return { role: "amount", weight: 4 };
   if (is("sens", "direction", "debit credit", "credit debit", "d c", "type d c", "credit debit indicator")) return { role: "direction", weight: 1 };
+  if (is("created on", "buchung", "buchungstag", "buchungsdatum")) return { role: "date", weight: 4 };
+  if (is("finished on", "valuta", "wertstellung", "wertstellungsdatum", "valutadatum")) return { role: "valueDate", weight: 1 };
   if (/\b(date|jour)\b|^date[a-z]*$/.test(h) && !has("naissance")) {
     if (has("valeur", "val", "value") || is("dateval")) return { role: "valueDate", weight: 1 };
     if (has("operation", "op", "transaction", "achat", "booking", "completed") || is("dateop")) return { role: "date", weight: 4 };
@@ -64,15 +69,15 @@ function classify(cell: Cell): { role: Role; weight: number } {
   if (has("frais", "fee", "fees", "commission")) return { role: "fee", weight: 1 };
   if (has("debit", "debits", "depense", "depenses", "sortie", "sorties", "retrait", "retraits", "paid out", "money out")) return { role: "debit", weight: 1 };
   if (has("credit", "credits", "recette", "recettes", "entree", "entrees", "versement", "versements", "depot", "paid in", "money in")) return { role: "credit", weight: 1 };
-  if (has("montant", "amount", "somme", "valeur") || is("montants")) {
+  if (has("montant", "amount", "somme", "valeur", "betrag") || is("montants")) {
     return { role: "amount", weight: has("devise", "foreign", "original", "origine", "francs", "local") ? 1 : 3 };
   }
-  if (is("devise", "currency", "monnaie")) return { role: "currency", weight: 1 };
+  if (is("devise", "currency", "monnaie", "wahrung", "source currency")) return { role: "currency", weight: 1 };
   if (is("state", "statut", "status", "etat")) return { role: "status", weight: 1 };
-  if (is("libelle", "label", "description", "libelle simplifie", "libelle de l operation", "nature de l operation", "libelle court", "intitule", "wording")) return { role: "label", weight: 5 };
+  if (is("libelle", "label", "description", "libelle simplifie", "libelle de l operation", "nature de l operation", "libelle court", "intitule", "wording", "auftraggeber empfanger", "beguenstigter zahlungspflichtiger", "zahlungsempfanger", "target name")) return { role: "label", weight: 5 };
   if (has("libelle", "description")) return { role: "label", weight: 4 };
   if (is("operation", "operations", "nature", "transaction", "payee", "partner name", "beneficiaire", "tiers", "marchand", "commercant", "merchant", "nom", "name", "counterparty", "contrepartie", "emetteur destinataire", "nom de la contrepartie")) return { role: "label", weight: 3 };
-  if (has("motif", "communication", "reference", "payment reference", "detail", "details", "informations", "commentaire", "comment", "memo")) return { role: "details", weight: 1 };
+  if (has("motif", "communication", "reference", "payment reference", "detail", "details", "informations", "commentaire", "comment", "memo", "verwendungszweck", "buchungstext")) return { role: "details", weight: 1 };
   return { role: "other", weight: 0 };
 }
 
@@ -85,13 +90,15 @@ function mapHeader(row: Cell[]): Omit<ColumnMapping, "dateOrder" | "invert"> | n
   const debit = all("debit")[0] ?? null;
   const credit = all("credit")[0] ?? null;
   const split = debit !== null && credit !== null;
+  // « Net » : la commission est déjà déduite.
+  const net = !split && roles[amounts[0]]?.weight === 6;
   if (!dates.length || !labels.length || (!amounts.length && !split)) return null;
   return {
     date: dates[0], dateFallback: dates[1] ?? null,
     label: labels[0], details: labels.slice(1),
     amount: split ? null : amounts[0],
     debit: split ? debit : null, credit: split ? credit : null,
-    direction: all("direction")[0] ?? null, fee: all("fee")[0] ?? null, balance: all("balance")[0] ?? null,
+    direction: all("direction")[0] ?? null, fee: net ? null : all("fee")[0] ?? null, balance: all("balance")[0] ?? null,
     currency: all("currency")[0] ?? null, status: all("status")[0] ?? null,
   };
 }
@@ -180,10 +187,10 @@ const FAILED = /^(failed|reverted|declined|cancell?ed|echoue|refuse|annule|rejet
 const DEBIT_WORD = /^(d|debit|dbit|out|sortant|sortie|depense|-)$/;
 const CREDIT_WORD = /^(c|credit|crdt|in|entrant|entree|recette|\+)$/;
 
-const NOT_FINAL = /\b(initial|precedent|ancien|debut|depart|ouverture|previsionnel|avenir|a venir|opening)\b/;
+const NOT_FINAL = /\b(beginning|start|starting|previous|initial|precedent|ancien|debut|depart|ouverture|previsionnel|avenir|a venir|opening)\b/;
 
 /** Cherche un solde annoncé au-dessus ou au-dessous du tableau. */
-function statedBalance(lines: Cell[][]): number | null {
+function statedBalance(lines: Cell[][], order: DateOrder): number | null {
   let best: { date: Day; value: number } | null = null;
   for (const r of lines) {
     const all = r.map(text).filter(Boolean);
@@ -193,7 +200,7 @@ function statedBalance(lines: Cell[][]): number | null {
     const own = all.filter((c) => /\d/.test(c) && !/[a-z]{4,}/i.test(c) && !parseDate(c)).map((c) => parseAmount(c)).find((n) => n !== null);
     const inline = joined.replace(day ?? "", " ").match(/[-+−]?\s?\d[\d\s\u00a0\u202f.]*[.,]\d{2}(?!\d)/)?.[0];
     const value = own ?? (inline ? parseAmount(inline) : null);
-    const date = (day && parseDate(day)) || "0000-00-00";
+    const date = (day && parseDate(day, order)) || "0000-00-00";
     if (value !== null && (!best || date > best.date)) best = { date, value };
   }
   return best?.value ?? null;
@@ -224,7 +231,7 @@ export function readStatement(table: Cell[][], forced?: ColumnMapping | null, fo
 
   const mapping: ColumnMapping = {
     ...base,
-    dateOrder: forced?.dateOrder ?? detectDateOrder(data.map((r) => r[base.date])),
+    dateOrder: forced?.dateOrder ?? detectDateOrder(data.flatMap((r) => [r[base.date], base.dateFallback !== null ? r[base.dateFallback] : null])),
     invert: forced?.invert ?? false,
   };
 
@@ -260,7 +267,7 @@ export function readStatement(table: Cell[][], forced?: ColumnMapping | null, fo
     const details = mapping.details.map((i) => text(r[i])).filter(Boolean);
     const label = text(r[mapping.label]) || details[0] || "";
     if (!label) return skip("Pas de libellé");
-    if (/^(ancien |nouveau |total |report )?solde\b/i.test(label)) return skip("Ligne de solde");
+    if (/^(ancien |nouveau |total |report )?solde( (au|en|initial|final|precedent|crediteur|debiteur|anterieur|du compte|de debut|de fin)\b| \d|$)/.test(normalize(label))) return skip("Ligne de solde");
 
     rows.push({
       line, date, label, details: details.filter((d) => d !== label).join(" "), amount,
@@ -268,8 +275,14 @@ export function readStatement(table: Cell[][], forced?: ColumnMapping | null, fo
       currency: mapping.currency !== null ? text(r[mapping.currency]).toUpperCase() || null : null,
     });
   });
+  // Certaines banques comptent déjà les frais dans le montant : l'enchaînement des soldes le dit.
+  if (mapping.fee !== null && mapping.balance !== null) {
+    const fees = rows.map((r) => Math.abs(parseAmount(table[r.line - 1][mapping.fee!]) ?? 0));
+    const links = (extra: boolean) => rows.filter((r, i) => fees[i] > 0 && [rows[i - 1], rows[i + 1]].some((p) => p && p.balance !== null && r.balance !== null && Math.abs(p.balance + r.amount + (extra ? fees[i] : 0) - r.balance) < 0.011)).length;
+    if (links(true) > links(false)) rows.forEach((r, i) => { r.amount = round2(r.amount + fees[i]); });
+  }
   const outside = [...table.slice(0, Math.max(0, headerIndex)), ...ignored.map((i) => table[i.line - 1])];
-  return { header, headerIndex, mapping, rows, ignored, stated: statedBalance(outside), signature };
+  return { header, headerIndex, mapping, rows, ignored, stated: statedBalance(outside, mapping.dateOrder), signature };
 }
 
 /** Solde après la dernière opération, si le relevé le donne. */

@@ -14,20 +14,27 @@ export class ApiError extends Error {
 export const notFound = (what = "Élément") => new ApiError(`${what} introuvable. La page n’est peut-être plus à jour.`, 404);
 
 type Params = Record<string, string>;
-interface Context { params: Params; query: URLSearchParams; body: <T extends z.ZodType>(schema: T) => Promise<z.output<T>> }
+interface Context {
+  params: Params; query: URLSearchParams;
+  body: <T extends z.ZodType>(schema: T) => Promise<z.output<T>>;
+  /** Champs envoyés seulement : un champ absent garde sa valeur, sans valeur par défaut. */
+  patch: <T extends z.ZodObject>(schema: T) => Promise<Partial<z.output<T>>>;
+}
 
 /** Enveloppe commune des routes : premier lancement, validation, erreurs lisibles. */
 export function route(fn: (ctx: Context) => Promise<unknown>) {
   return async (request: Request, { params }: { params: Promise<Params> }) => {
     try {
       await ensureSeed();
+      const read = async () => { try { return (await request.json()) as unknown; } catch { throw new ApiError("Requête illisible."); } };
       const result = await fn({
         params: (await params) ?? {},
         query: new URL(request.url).searchParams,
-        body: async (schema) => {
-          let json: unknown;
-          try { json = await request.json(); } catch { throw new ApiError("Requête illisible."); }
-          return schema.parse(json);
+        body: async (schema) => schema.parse(await read()),
+        patch: async <T extends z.ZodObject>(schema: T) => {
+          const json = await read();
+          const data = schema.partial().parse(json) as Record<string, unknown>;
+          return Object.fromEntries(Object.entries(data).filter(([k]) => k in (json as object))) as Partial<z.output<T>>;
         },
       });
       return result instanceof Response ? result : NextResponse.json(result ?? { ok: true });
@@ -57,6 +64,7 @@ export const f = {
   longText: z.string().trim().max(2000),
   money: z.number().min(-MAX).max(MAX),
   positive: z.number().positive().max(MAX),
+  amount: z.number().min(0.005, "montant trop petit").max(MAX),
   zeroPlus: z.number().min(0).max(MAX),
   day: z.string().refine(isValidDay, "date attendue"),
   month: z.string().refine(isValidMonth, "mois attendu"),

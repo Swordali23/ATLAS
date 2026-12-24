@@ -73,8 +73,14 @@ const STOP = new Set([
   "au", "aux", "et", "the", "mr", "mme", "mlle", "com", "www", "eu", "carte", "cb", "sepa", "vir", "prlv", "par", "chez",
 ]);
 
+const GENERIC = /^(remise |emis |remise de )?(cheques?|chq|virement|vir|virement recu|virement emis|prelevement|prlv|retrait|retrait dab|paiement|carte|depot|versement)$/;
+/** « Chèque » ou « Virement » tout court : trop vague pour en tirer une règle. */
+export const isGeneric = (key: string) => GENERIC.test(key);
+
 /** Identifiant stable d'un commerçant, pour regrouper et apprendre : « carrefour city ». */
 export function merchantKey(label: string): string {
+  // Chaque chèque a son destinataire : son numéro fait partie de l'identifiant.
+  if (/^\s*(remise\s+(de\s+)?)?(ch[eèé]que|chq)/i.test(label)) return normalize(label).slice(0, 40);
   const tokens = normalize(cleanLabel(label)).split(" ").filter((t) => t.length > 1 && !/^\d+$/.test(t) && !STOP.has(t));
   return tokens.slice(0, 2).join(" ") || normalize(label).slice(0, 40);
 }

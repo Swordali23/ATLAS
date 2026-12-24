@@ -16,6 +16,12 @@ export function borrowable(payment: number, annualRate: number, months: number):
 }
 
 export interface LoanInput { initialAmount: number; interestRate: number; insurance?: number; startDate: Day; durationMonths: number }
+
+/** Jour où l'argent est versé : l'achat du bien lié (sauf rachat de crédit, bien plus tard), sinon un mois avant la première échéance. */
+export function releasedOn(startDate: Day, purchases: Day[]): Day {
+  return [addMonthsToDay(startDate, -1), ...purchases.filter((p) => p > addMonthsToDay(startDate, -36))].sort()[0];
+}
+
 export interface LoanRow { index: number; date: Day; payment: number; interest: number; principal: number; insurance: number; remaining: number }
 
 export function schedule(loan: LoanInput): LoanRow[] {

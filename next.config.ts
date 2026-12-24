@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@prisma/client", "prisma"],
   poweredByHeader: false,
   devIndicators: false,
+  // Une sauvegarde de plusieurs années dépasse les 10 Mo autorisés par défaut.
+  experimental: { proxyClientMaxBodySize: "300mb" },
   async redirects() {
     return [
       { source: "/dashboard", destination: "/", permanent: false },

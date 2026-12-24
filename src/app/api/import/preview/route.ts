@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { categorize } from "@/lib/categorize";
+import { categorize, slugNames } from "@/lib/categorize";
 import { addDays, daysBetween, toDate, toDay } from "@/lib/dates";
 import { cleanLabel, fingerprint, markDuplicates } from "@/lib/import";
 import { f, route } from "@/lib/server/api";
@@ -13,18 +13,21 @@ export const POST = route(async ({ body }) => {
   const [learned, categories] = await Promise.all([prisma.categoryRule.findMany(), prisma.category.findMany({ where: { isArchived: false } })]);
   const known = { expense: new Set(categories.filter((c) => c.kind === "expense").map((c) => c.name)), income: new Set(categories.filter((c) => c.kind === "income").map((c) => c.name)) };
 
+  const names = { expense: slugNames(categories, "expense"), income: slugNames(categories, "income") };
+
   const dates = rows.map((r) => r.date).sort();
   const existing = accountId && rows.length
-    ? await prisma.transaction.findMany({ where: { accountId, type: { in: ["income", "expense"] }, date: { gte: toDate(addDays(dates[0], -4)), lte: toDate(addDays(dates[dates.length - 1], 4)) } } })
+    ? await prisma.transaction.findMany({ where: { OR: [{ accountId }, { toAccountId: accountId }], date: { gte: toDate(addDays(dates[0], -4)), lte: toDate(addDays(dates[dates.length - 1], 4)) } } })
     : [];
-  const signed = existing.map((t) => ({ date: toDay(t.date), amount: t.type === "expense" ? -t.amount : t.amount, label: t.rawLabel ?? t.description, manual: !t.importBatchId, description: t.description }));
+  // Un virement compte aussi pour le compte qui le reçoit ; son libellé vient alors de l'autre relevé.
+  const signed = existing.map((t) => { const received = t.type === "transfer" && t.toAccountId === accountId; return { date: toDay(t.date), amount: t.type === "income" || received ? t.amount : -t.amount, label: t.rawLabel ?? t.description, manual: received || !t.importBatchId, description: t.description }; });
   const duplicate = markDuplicates(rows, signed.map(fingerprint));
   // Saisie à la main ou récurrent déjà passé : même montant, à quelques jours près.
   const manual = signed.filter((t) => t.manual);
 
   return rows.map((r, i) => {
     const kind = r.amount < 0 ? "expense" as const : "income" as const;
-    const guess = categorize(r.label, kind, { learned, details: r.details, known: known[kind] });
+    const guess = categorize(r.label, kind, { learned, details: r.details, known: known[kind], names: names[kind] });
     let similar: string | null = null;
     if (!duplicate[i]) {
       const k = manual.findIndex((t) => Math.abs(t.amount - r.amount) < 0.005 && Math.abs(daysBetween(t.date, r.date)) <= 3);

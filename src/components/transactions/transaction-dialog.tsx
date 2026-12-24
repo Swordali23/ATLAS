@@ -7,7 +7,7 @@ import { Notice, Segmented } from "@/components/ui/basics";
 import { Button } from "@/components/ui/button";
 import { FormDialog, useConfirm } from "@/components/ui/dialog";
 import { AmountInput, Field, fromNumber, Input, Select, Textarea, toNumber } from "@/components/ui/fields";
-import { categorize } from "@/lib/categorize";
+import { categorize, slugNames } from "@/lib/categorize";
 import { save, useApi } from "@/lib/client";
 import { today } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
@@ -27,7 +27,7 @@ const LAST = "atlas-last-account";
 
 function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void; tx: TxDto | null; draft: TxDraft | null }) {
   const { data: accounts } = useApi<AccountDto[]>("/api/accounts");
-  const { find } = useCategories();
+  const { find, all: categories } = useCategories();
   const confirm = useConfirm();
   const init = tx ?? draft;
   const [type, setType] = React.useState<Type>(init?.type ?? "expense");
@@ -44,7 +44,7 @@ function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void;
   const fallback = React.useMemo(() => { let last: string | null = null; try { last = localStorage.getItem(LAST); } catch { /* */ } return accounts?.find((a) => a.id === last)?.id ?? accounts?.[0]?.id ?? ""; }, [accounts]);
   const accountId = account || fallback;
   // Tant que rien n'est choisi, la catégorie suit le libellé.
-  const guess = !picked && type !== "transfer" && description.trim().length > 2 ? categorize(description, type).category : "";
+  const guess = !picked && type !== "transfer" && description.trim().length > 2 ? categorize(description, type, { names: slugNames(categories, type) }).category : "";
   const category = picked || (guess && find(guess, type) ? guess : "");
   const value = toNumber(amount);
   // Deux comptes seulement : la destination est évidente.

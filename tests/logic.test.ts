@@ -110,7 +110,7 @@ describe("projection", () => {
 
 describe("bilan", () => {
   const tx = (date: string, type: string, amount: number, category: string): ReportTx => ({ id: date + amount, date, type, amount, category, description: category });
-  const neutral = (c: string) => c === "Épargne" || c === "Virement interne";
+  const neutral = (c: string) => (c === "Épargne" ? "savings" as const : c === "Virement interne");
   it("met l'épargne et les virements à part", () => {
     expect(totals([tx("2026-12-01", "income", 2000, "Salaire"), tx("2026-12-02", "expense", 500, "Logement"), tx("2026-12-03", "expense", 300, "Épargne"), tx("2026-12-04", "transfer", 999, "Autre")], neutral)).toEqual({ income: 2000, expense: 500, saved: 300, net: 1500, savingsRate: 0.75 });
     expect(totals([], neutral).savingsRate).toBeNull();

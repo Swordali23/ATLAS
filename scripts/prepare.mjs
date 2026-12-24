@@ -22,7 +22,7 @@ function backup(url) {
   if (db !== join(root, "prisma", "dev.db")) return;
   const dir = join(root, "backups");
   mkdirSync(dir, { recursive: true });
-  const files = readdirSync(dir).filter((f) => /^atlas-.*\.db$/.test(f)).sort();
+  const files = readdirSync(dir).filter((f) => /^atlas-\d{4}-.*\.db$/.test(f)).sort();
   const last = files.at(-1);
   if (last && statSync(join(dir, last)).mtimeMs >= statSync(db).mtimeMs) return;
   const d = new Date();

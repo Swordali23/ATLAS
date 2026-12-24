@@ -4,7 +4,7 @@ import { isValidDay, toDate } from "@/lib/dates";
 import { parseAmount, round2 } from "@/lib/money";
 import { ApiError, f, route } from "@/lib/server/api";
 import { checkEntry, moveBalances } from "@/lib/server/ledger";
-import { neutralLookup, serializeTx, TX_INCLUDE } from "@/lib/server/queries";
+import { euroConverter, neutralLookup, serializeTx, TX_INCLUDE } from "@/lib/server/queries";
 import { totals } from "@/lib/report";
 import { normalize } from "@/lib/text";
 import { prisma } from "@/lib/prisma";
@@ -34,11 +34,12 @@ export const GET = route(async ({ query }) => {
   const page = Math.max(0, Number(get("page")) || 0);
   const size = Math.min(500, Math.max(1, Number(get("size")) || 100));
   const list = all.map(serializeTx);
-  return { items: list.slice(page * size, (page + 1) * size), total: list.length, totals: totals(list, await neutralLookup()), hasMore: (page + 1) * size < list.length };
+  const euros = await euroConverter();
+  return { items: list.slice(page * size, (page + 1) * size), total: list.length, totals: totals(list.map((t) => ({ ...t, amount: euros(t.amount, t.account.currency) })), await neutralLookup()), hasMore: (page + 1) * size < list.length };
 });
 
 const schema = z.object({
-  accountId: f.id, toAccountId: f.id.nullish(), type: z.enum(["income", "expense", "transfer"]), amount: f.positive,
+  accountId: f.id, toAccountId: f.id.nullish(), type: z.enum(["income", "expense", "transfer"]), amount: f.amount,
   description: f.text, category: f.text, date: f.day, notes: f.longText.nullish(),
 });
 

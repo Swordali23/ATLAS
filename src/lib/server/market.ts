@@ -1,5 +1,6 @@
 import "server-only";
 import { toDay, type Day } from "@/lib/dates";
+import { prisma } from "@/lib/prisma";
 
 export interface Quote { price: number; currency: string; changePercent: number | null; name: string | null; high52w: number | null; low52w: number | null; at: string }
 
@@ -102,14 +103,22 @@ async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>)
   await Promise.all(Array.from({ length: Math.min(size, queue.length) }, async () => { for (let x = queue.shift(); x !== undefined; x = queue.shift()) await fn(x); }));
 }
 
-/** Valeur en euros d'une unité de chaque devise. */
+const known = new Map<string, number>();
+
+/** Valeur en euros d'une unité de chaque devise. Une devise absente du résultat n'a aucun taux connu. */
 export async function getRates(currencies: string[]): Promise<Record<string, number>> {
   const rates: Record<string, number> = { EUR: 1 };
   const others = [...new Set(currencies.map((c) => c.toUpperCase()))].filter((c) => c !== "EUR" && /^[A-Z]{3}$/.test(c));
+  if (!others.length) return rates;
+  const fresh: [string, number][] = [];
   await pool(others, 4, async (c) => {
     const q = await cached(`fx:${c}`, 3_600_000, () => yahooQuote(`${c}EUR=X`));
-    if (q) rates[c] = q.price;
+    if (q) { rates[c] = q.price; fresh.push([c, q.price]); }
   });
+  // Dernier taux connu, pour les jours sans réseau.
+  for (const [c, rate] of fresh) if (known.get(c) !== rate) { known.set(c, rate); await prisma.setting.upsert({ where: { key: `rate:${c}` }, update: { value: String(rate) }, create: { key: `rate:${c}`, value: String(rate) } }); }
+  const absent = others.filter((c) => !rates[c]);
+  if (absent.length) for (const s of await prisma.setting.findMany({ where: { key: { in: absent.map((c) => `rate:${c}`) } } })) rates[s.key.slice(5)] = Number(s.value);
   return rates;
 }
 
@@ -122,8 +131,10 @@ export async function getHistory(symbol: string, range: Range): Promise<{ date: 
     const r = await chart(s, `interval=${RANGES[range]}&range=${range}`);
     if (!r?.timestamp) return null;
     const currency = String(r.meta?.currency ?? "EUR");
+    // Yahoo date une séance à l'ouverture, heure de la place : minuit à Paris est la veille en UTC.
+    const offset = num(r.meta?.gmtoffset) ?? 0;
     const closes = r.indicators?.quote?.[0]?.close ?? [];
-    return r.timestamp.flatMap((t, i) => { const c = num(closes[i]); return c === null ? [] : [{ date: toDay(new Date(t * 1000)), close: unit(c, currency).price }]; });
+    return r.timestamp.flatMap((t, i) => { const c = num(closes[i]); return c === null ? [] : [{ date: toDay(new Date((t + offset) * 1000)), close: unit(c, currency).price }]; });
   })) ?? [];
 }
 

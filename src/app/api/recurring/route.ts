@@ -17,7 +17,7 @@ export const GET = route(async () => {
   const hidden = new Set<string>(dismissed ? JSON.parse(dismissed.value) : []);
   const known = new Set(items.map((i) => `${i.type}:${merchantKey(i.description)}`));
   const detected = detectRecurring(txs.map((t) => ({ ...t, date: toDay(t.date) })), today())
-    .filter((d) => !hidden.has(d.key) && !known.has(d.key) && !(isNeutral(d.category, d.type) && d.category !== "Épargne"));
+    .filter((d) => !hidden.has(d.key) && !known.has(d.key) && isNeutral(d.category, d.type) !== true);
   return {
     items: items.map((i) => ({ ...i, type: i.type as "income" | "expense", frequency: i.frequency as Frequency, startDate: toDay(i.startDate), nextDue: toDay(i.nextDue), lastApplied: i.lastApplied ? toDay(i.lastApplied) : null })),
     detected,
@@ -25,7 +25,7 @@ export const GET = route(async () => {
 });
 
 const schema = z.object({
-  accountId: f.id, type: z.enum(["income", "expense"]), amount: f.positive, description: f.text, category: f.text.nullish(),
+  accountId: f.id, type: z.enum(["income", "expense"]), amount: f.amount, description: f.text, category: f.text.nullish(),
   frequency: z.enum(["daily", "weekly", "biweekly", "monthly", "quarterly", "yearly"]), startDate: f.day, autoApply: z.boolean().default(true), notes: f.longText.nullish(),
 });
 

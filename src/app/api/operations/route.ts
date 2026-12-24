@@ -31,12 +31,14 @@ export const POST = route(async ({ body }) => {
       else if (holding) await tx.holding.update({ where: { id: holding.id }, data: result.position });
       else await tx.holding.create({ data: { portfolioId: op.portfolioId, symbol: op.symbol, name: op.name, currency: op.currency, assetType, ...(unlisted && { manualPrice: op.price }), ...result.position } });
     }
+    let cashDelta: number | null = null;
     if (useCash && portfolio.currency === op.currency) {
       const total = op.quantity * op.price;
-      const cash = round2(portfolio.cash + (op.type === "buy" ? -total - op.fees : total - op.fees));
+      cashDelta = round2(op.type === "buy" ? -total - op.fees : total - op.fees);
+      const cash = round2(portfolio.cash + cashDelta);
       if (cash < 0) throw new ApiError("Pas assez d’espèces dans ce portefeuille pour cet achat.");
       await tx.portfolio.update({ where: { id: portfolio.id }, data: { cash } });
     }
-    return tx.investmentTransaction.create({ data: { ...op, date: toDate(op.date), realized } });
+    return tx.investmentTransaction.create({ data: { ...op, date: toDate(op.date), realized, cashDelta, assetType: holding?.assetType ?? assetType, manualPrice: holding ? holding.manualPrice : unlisted ? op.price : null } });
   });
 });
