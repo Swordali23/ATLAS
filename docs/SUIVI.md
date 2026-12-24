@@ -5,7 +5,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 ## Fait
 
 - Socle : Next.js 16, React 19, Prisma 6, aucune vulnérabilité connue au dernier `npm audit`
-- Import CSV, Excel, OFX et QIF de n'importe quelle banque (15 présentations de tableau testées, dépenses en positif remises à l'endroit), colonnes à la main en secours, doublons (même si le mois est réimporté dans un autre format), solde, annulation
+- Import CSV, Excel, OFX et QIF de n'importe quelle banque (15 présentations de tableau testées, dépenses en positif remises à l'endroit), colonnes à la main en secours, avoirs de carte déduits de leur catégorie, doublons (même si le mois est réimporté dans un autre format), solde, annulation
 - Catégories libres, classement automatique qui apprend, budgets par catégorie avec report
 - Paiement réparti entre plusieurs catégories (`splitId`, `splitTotal`, `joinSplits`) : le solde ne bouge pas, un nouvel import du même relevé reconnaît le paiement
 - Remboursements : une rentrée d'argent peut venir en déduction d'une catégorie de dépense (`refund`, `asSpending`)

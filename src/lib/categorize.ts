@@ -86,3 +86,10 @@ export function categorize(label: string, kind: Kind, { learned = [], details = 
   }
   return { category: FALLBACK_CATEGORY, source: "none" };
 }
+
+/** « AVOIR CARTE DECATHLON » : le magasin rend l'argent d'un achat. Rend la catégorie de dépense à alléger, si elle se reconnaît. */
+export function refundCategory(label: string, options: Parameters<typeof categorize>[2]): string | null {
+  if (!/^\s*(avoir\b|(annulation|remboursement|rembt?|credit)\b.{0,20}\b(carte|cb)\b)/i.test(label)) return null;
+  const guess = categorize(label, "expense", options);
+  return guess.source === "none" ? null : guess.category;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanLabel, closingBalance, decodeText, findCopies, fingerprint, markDuplicates, merchantKey, readStatement, tableFromText } from "@/lib/import";
+import { cleanLabel, closingBalance, decodeText, findCopies, fingerprint, markDuplicates, merchantKey, readStatement, tableFromText, withoutMonth } from "@/lib/import";
 import { parseAmount, parseAmountExpression } from "@/lib/money";
 
 const read = (s: string) => readStatement(tableFromText(s));
@@ -224,5 +224,19 @@ describe("formats de logiciels de comptes", () => {
     const s = read("!Account\nNCompte\nTBank\n^\n!Type:Bank\nD1/ 1'26\nT500.00\nPOpening Balance\n^\nD12/25/2026\nT-1,042.10\nPShop\nSVoyages\n$-1,000.00\nSRepas\n$-42.10\n^");
     expect(s.rows.map((r) => [r.date, r.label, r.amount])).toEqual([["2026-12-25", "Shop", -1042.1]]);
     expect(() => read("!Account\nNA\n^\n!Type:Bank\nD01/11/2026\nT-1\nPX\n^\n!Account\nNB\n^\n!Type:Bank\nD01/11/2026\nT-1\nPX\n^")).toThrow("plusieurs comptes");
+  });
+});
+
+describe("libellés qui portent le nom du mois", () => {
+  it("donne le même marchand chaque mois", () => {
+    expect(merchantKey("VIR SEPA LOYER NOVEMBRE SCI LILAS")).toBe(merchantKey("VIR SEPA LOYER DÉCEMBRE 2026 SCI LILAS"));
+    expect(merchantKey("MARS")).toBe("mars");
+  });
+  it("affiche le nom sans le mois", () => {
+    expect(["Loyer Novembre", "Salaire de décembre 2026 Acme", "Avril Coiffure", "Loyer"].map(withoutMonth)).toEqual(["Loyer", "Salaire Acme", "Avril Coiffure", "Loyer"]);
+  });
+  it("retire le type de remboursement du nom", () => {
+    expect(cleanLabel("REMBOURSEMENT CARTE X1234 ZARA 02/12")).toBe("Zara");
+    expect(cleanLabel("REMBOURSEMENT CPAM")).toBe("Remboursement CPAM");
   });
 });
