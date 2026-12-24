@@ -1,7 +1,7 @@
 import { normalize } from "@/lib/text";
 import { parseAmount } from "@/lib/money";
 import { route } from "@/lib/server/api";
-import { serializeTx, TX_INCLUDE } from "@/lib/server/queries";
+import { loadByIds } from "@/lib/server/queries";
 import { prisma } from "@/lib/prisma";
 
 export const GET = route(async ({ query }) => {
@@ -11,12 +11,12 @@ export const GET = route(async ({ query }) => {
   const amount = parseAmount(q);
   const match = (s: string) => { const h = normalize(s); return words.every((w) => h.includes(w)); };
   const [txs, holdings, accounts, categories] = await Promise.all([
-    prisma.transaction.findMany({ include: TX_INCLUDE, orderBy: { date: "desc" } }),
+    prisma.transaction.findMany({ select: { id: true, description: true, rawLabel: true, notes: true, amount: true, splitTotal: true }, orderBy: { date: "desc" } }),
     prisma.holding.findMany({ include: { portfolio: { select: { name: true } } } }),
     prisma.account.findMany({ where: { isArchived: false } }), prisma.category.findMany({ where: { isArchived: false } }),
   ]);
   return {
-    transactions: txs.filter((t) => match(`${t.description} ${t.rawLabel ?? ""} ${t.notes ?? ""}`) || (amount !== null && [t.amount, t.splitTotal].some((v) => v !== null && Math.abs(v - Math.abs(amount)) < 0.005))).slice(0, 8).map(serializeTx),
+    transactions: await loadByIds(txs.filter((t) => match(`${t.description} ${t.rawLabel ?? ""} ${t.notes ?? ""}`) || (amount !== null && [t.amount, t.splitTotal].some((v) => v !== null && Math.abs(v - Math.abs(amount)) < 0.005))).slice(0, 8).map((t) => t.id)),
     holdings: holdings.filter((h) => match(`${h.name} ${h.symbol}`)).slice(0, 5).map((h) => ({ id: h.id, name: h.name, symbol: h.symbol, portfolio: h.portfolio.name, portfolioId: h.portfolioId })),
     accounts: accounts.filter((a) => match(`${a.name} ${a.institution ?? ""}`)).slice(0, 5).map((a) => ({ id: a.id, name: a.name, balance: a.balance, currency: a.currency })),
     categories: categories.filter((c) => match(c.name)).slice(0, 5).map((c) => ({ id: c.id, name: c.name, kind: c.kind, icon: c.icon, color: c.color })),

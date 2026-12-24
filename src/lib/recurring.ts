@@ -60,12 +60,15 @@ const median = (v: number[]) => { const s = [...v].sort((a, b) => a - b); return
 /** Repère abonnements, loyers et salaires dans l'historique. */
 export function detectRecurring(operations: Occurrence[], today: Day): Detected[] {
   const groups: { key: string; type: string; items: Occurrence[] }[] = [];
+  const placed = new Map<string, (typeof groups)[number]>();
   for (const op of [...operations].sort((a, b) => a.date.localeCompare(b.date))) {
     if (op.type === "transfer") continue;
     const key = merchantKey(op.description);
     if (key.length < 2) continue;
-    const g = groups.find((x) => x.type === op.type && (x.key === key || (key.length >= 6 && x.key.length >= 6 && levenshtein(x.key, key) < 3)));
+    // Un libellé déjà rangé retrouve son groupe sans tout recomparer.
+    const g = placed.get(`${op.type}|${key}`) ?? groups.find((x) => x.type === op.type && (x.key === key || (key.length >= 6 && x.key.length >= 6 && levenshtein(x.key, key) < 3)));
     if (g) g.items.push(op); else groups.push({ key, type: op.type, items: [op] });
+    placed.set(`${op.type}|${key}`, g ?? groups[groups.length - 1]);
   }
 
   const found: Detected[] = [];

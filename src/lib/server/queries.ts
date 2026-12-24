@@ -18,6 +18,12 @@ export const serializeTx = (t: TxRow) => ({
 });
 export type TxDto = ReturnType<typeof serializeTx>;
 
+/** Opérations complètes, dans l'ordre des identifiants : on cherche sur peu de colonnes, on ne lit en entier que ce qui s'affiche. */
+export async function loadByIds(ids: string[]): Promise<TxDto[]> {
+  const found = new Map((await prisma.transaction.findMany({ where: { id: { in: ids } }, include: TX_INCLUDE })).map((t) => [t.id, serializeTx(t)]));
+  return ids.flatMap((id) => found.get(id) ?? []);
+}
+
 /** Opérations d'une sorte de catégorie : un remboursement compte avec les dépenses. */
 export const ofKind = (kind: string): Prisma.TransactionWhereInput => (kind === "expense" ? { OR: [{ type: "expense" }, { type: "income", refund: true }] } : { type: kind, refund: false });
 

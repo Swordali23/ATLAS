@@ -80,6 +80,13 @@ export const isGeneric = (key: string) => GENERIC.test(key);
 
 /** Identifiant stable d'un commerçant, pour regrouper et apprendre : « carrefour city ». */
 export function merchantKey(label: string): string {
+  let key = keys.get(label);
+  if (key === undefined) { if (keys.size > 20_000) keys.clear(); keys.set(label, (key = findKey(label))); }
+  return key;
+}
+const keys = new Map<string, string>(); // un bilan demande plusieurs fois chaque libellé
+
+function findKey(label: string): string {
   // Chaque chèque a son destinataire : son numéro fait partie de l'identifiant.
   if (/^\s*(remise\s+(de\s+)?)?(ch[eèé]que|chq)/i.test(label)) return normalize(label).slice(0, 40);
   const tokens = normalize(cleanLabel(label)).split(" ").filter((t) => t.length > 1 && !/^\d+$/.test(t) && !STOP.has(t));

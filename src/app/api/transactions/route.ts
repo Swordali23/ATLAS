@@ -4,7 +4,7 @@ import { addMonths, currentMonth, isValidDay, monthOf, toDate, toDay } from "@/l
 import { parseAmount, round2 } from "@/lib/money";
 import { ApiError, f, route } from "@/lib/server/api";
 import { checkEntry, moveBalances } from "@/lib/server/ledger";
-import { euroConverter, neutralLookup, ofKind, serializeTx, TX_INCLUDE } from "@/lib/server/queries";
+import { euroConverter, loadByIds, neutralLookup, ofKind, serializeTx, TX_INCLUDE } from "@/lib/server/queries";
 import { asSpending, coveredMonths, totals, trend } from "@/lib/report";
 import { normalize } from "@/lib/text";
 import { prisma } from "@/lib/prisma";
@@ -22,9 +22,14 @@ export const GET = route(async ({ query }) => {
     ...(get("batch") && { importBatchId: get("batch") }),
     ...(get("account") && { OR: [{ accountId: get("account") }, { toAccountId: get("account") }] }),
   };
-  let all = await prisma.transaction.findMany({ where, include: TX_INCLUDE, orderBy: [{ date: "desc" }, { createdAt: "desc" }, { id: "desc" }] });
-  // SQLite ne sait pas ignorer les accents : la recherche se fait ici.
   const q = get("q");
+  const [found, accounts] = await Promise.all([
+    prisma.transaction.findMany({ where, select: { id: true, date: true, type: true, refund: true, amount: true, category: true, accountId: true, splitTotal: true, ...(q && { description: true, rawLabel: true, notes: true }) }, orderBy: [{ date: "desc" }, { createdAt: "desc" }, { id: "desc" }] }),
+    prisma.account.findMany({ select: { id: true, currency: true } }),
+  ]);
+  const currency = new Map(accounts.map((a) => [a.id, a.currency]));
+  let all = found.map((t) => ({ ...t, date: toDay(t.date) }));
+  // SQLite ne sait pas ignorer les accents : la recherche se fait ici.
   if (q) {
     const words = normalize(q).split(" ").filter(Boolean);
     const amount = parseAmount(q);
@@ -34,18 +39,18 @@ export const GET = route(async ({ query }) => {
     });
   }
   const euros = await euroConverter();
+  const spending = (t: (typeof all)[number]) => asSpending({ ...t, amount: euros(t.amount, currency.get(t.accountId) ?? "EUR") });
   let evolution = null;
   if (focus) {
     // Les douze derniers mois ne bougent pas quand on en choisit un ; plus loin, la fenêtre suit.
     const now = currentMonth(), end = to && monthOf(to) < addMonths(now, -11) ? addMonths(monthOf(to), 6) : now;
     const days = await prisma.transaction.findMany({ where: get("account") ? { accountId: get("account") } : {}, distinct: ["date"], select: { date: true } });
-    evolution = trend(all.map((t) => asSpending({ date: toDay(t.date), type: t.type, refund: t.refund, amount: euros(t.amount, t.account.currency) })), end, now, get("type"), coveredMonths(days.map((d) => ({ date: toDay(d.date) }))));
+    evolution = trend(all.map((t) => spending(t)), end, now, get("type"), coveredMonths(days.map((d) => ({ date: toDay(d.date) }))));
   }
-  if (focus && (from || to)) all = all.filter((t) => { const d = toDay(t.date); return (!from || d >= from) && (!to || d <= to); });
+  if (focus && (from || to)) all = all.filter((t) => (!from || t.date >= from) && (!to || t.date <= to));
   const page = Math.max(0, Number(get("page")) || 0);
   const size = Math.min(2000, Math.max(1, Number(get("size")) || 100));
-  const list = all.map(serializeTx);
-  return { trend: evolution, items: list.slice(page * size, (page + 1) * size), total: list.length, totals: totals(list.map((t) => asSpending({ ...t, amount: euros(t.amount, t.account.currency) })), await neutralLookup()), hasMore: (page + 1) * size < list.length };
+  return { trend: evolution, items: await loadByIds(all.slice(page * size, (page + 1) * size).map((t) => t.id)), total: all.length, totals: totals(all.map(spending), await neutralLookup()), hasMore: (page + 1) * size < all.length };
 });
 
 const schema = z.object({

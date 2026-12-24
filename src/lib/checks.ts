@@ -2,7 +2,7 @@ import { addDays, addMonths, daysBetween, formatDayShort, monthEnd, monthOf, mon
 import { cleanLabel, isGeneric, merchantKey } from "@/lib/import/labels";
 import { round2, sum } from "@/lib/money";
 import { detectRecurring, FREQUENCIES, monthlyCost, type Detected } from "@/lib/recurring";
-import { coveredMonths, joinSplits, type NeutralLookup, type ReportTx } from "@/lib/report";
+import { coveredMonths, joinSplits, push, type NeutralLookup, type ReportTx } from "@/lib/report";
 import { normalize } from "@/lib/text";
 
 /** Un point relevé dans les dépenses. `{0}` et `{1}` dans le texte sont remplacés par `amounts`, que l'écran sait masquer. */
@@ -34,7 +34,7 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
   const inside = all.filter((t) => t.date >= from);
   const payments = joinSplits(all);
   const groups = new Map<string, ReportTx[]>();
-  for (const t of payments) { const k = merchantKey(t.description); groups.set(k, [...(groups.get(k) ?? []), t]); }
+  for (const t of payments) push(groups, merchantKey(t.description), t);
   const link = (p: Record<string, string>, period = true) => `/transactions?${new URLSearchParams({ ...p, type: "expense", ...(period && { du: from, au: to }), ...(account && { compte: account }) })}`;
   const list: Check[] = [];
 
@@ -50,7 +50,7 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
   for (const [key, items] of groups) {
     if (isGeneric(key)) continue;
     const byAmount = new Map<number, ReportTx[]>();
-    for (const t of items) if (t.amount >= 10) byAmount.set(t.amount, [...(byAmount.get(t.amount) ?? []), t]);
+    for (const t of items) if (t.amount >= 10) push(byAmount, t.amount, t);
     const repeats: ReportTx[][] = [];
     for (const same of byAmount.values()) {
       // Cantine, parking : le même montant presque tous les jours. Seul un double le même jour étonne encore.
@@ -78,12 +78,12 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
   const unusual = new Set<string>();
   for (const [key, items] of groups) {
     if (isGeneric(key)) continue;
+    let known = 0, highest = 0; // paiements des jours d'avant, et le plus élevé d'entre eux
     for (const t of items) {
-      if (t.date < from) continue;
-      const before = items.filter((x) => x.date < t.date).map((x) => x.amount);
-      if (before.length < 4) continue;
-      const usual = median(before);
-      if (t.amount < usual * 2.5 || t.amount < Math.max(...before) * 1.5 || t.amount - usual < 30) continue;
+      while (items[known].date < t.date) highest = Math.max(highest, items[known++].amount);
+      if (t.date < from || known < 4 || t.amount < highest * 1.5) continue;
+      const usual = median(items.slice(0, known).map((x) => x.amount));
+      if (t.amount < usual * 2.5 || t.amount - usual < 30) continue;
       unusual.add(t.id);
       list.push({ id: `unusual:${t.id}`, group: "verify", title: `${cleanLabel(t.description)} : montant inhabituel`, text: `{0} le ${formatDayShort(t.date)}, contre {1} d’habitude.`, amounts: [t.amount, usual], href: link({ q: key }, false), action: "Comparer" });
     }

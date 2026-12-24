@@ -23,6 +23,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Sauvegarde, restauration (ancienne version comprise), retour à une copie automatique, reprise de la base d'un autre dossier Atlas, export CSV
 - Téléphone (mise en page), thème sombre, montants masqués
 - Premier affichage sans attendre les cours : derniers cours connus d'abord, mise à jour ensuite (0,6 s, même sur un réseau qui ne répond pas)
+- Rapide sur la durée : avec 12 000 opérations, chaque écran répond en moins de 0,4 s
 - Message clair quand Atlas est arrêté, et reprise de la page dès qu'il est relancé
 - Cinq relectures (calculs, interface) : 55 défauts corrigés, chaque règle de calcul couverte par un test
 

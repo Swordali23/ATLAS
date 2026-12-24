@@ -148,12 +148,12 @@ export interface HistoryPoint { month: Month; cash: number; investments: number;
  */
 async function getHistoryPoints(now: Day, inv: InvestmentsDto, accounts: AccountDto[], loans: LoanDto[], rates: Record<string, number>, current: { cash: number; investments: number; realEstate: number; debts: number }, until: number): Promise<HistoryPoint[]> {
   const [txs, estates, snapshots, operations, added] = await Promise.all([
-    prisma.transaction.findMany({ select: { type: true, amount: true, date: true, accountId: true, toAccountId: true, createdAt: true }, orderBy: { date: "asc" } }),
+    prisma.transaction.findMany({ select: { type: true, amount: true, date: true, accountId: true, toAccountId: true, createdAt: true }, orderBy: { date: "asc" } }).then((list) => list.map((t) => ({ ...t, date: toDay(t.date) }))),
     prisma.realEstate.findMany(), prisma.snapshot.findMany({ orderBy: { day: "asc" } }),
     prisma.investmentTransaction.findMany({ where: { portfolioId: { in: inv.portfolios.map((p) => p.id) } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] }).then((list) => list.map((o) => ({ ...o, date: toDay(o.date) }))),
     prisma.account.findMany({ select: { createdAt: true } }),
   ]);
-  const starts = [txs[0] && toDay(txs[0].date), ...operations.map((o) => o.date), ...estates.map((e) => toDay(e.purchaseDate)), ...loans.map((l) => l.releasedOn), snapshots[0]?.day].filter((d): d is Day => !!d && d <= now);
+  const starts = [txs[0]?.date, ...operations.map((o) => o.date), ...estates.map((e) => toDay(e.purchaseDate)), ...loans.map((l) => l.releasedOn), snapshots[0]?.day].filter((d): d is Day => !!d && d <= now);
   const thisMonth = monthOf(now);
   const earliest = starts.length ? starts.sort()[0] : now;
   const limit = addMonths(thisMonth, -35);
@@ -174,7 +174,7 @@ async function getHistoryPoints(now: Day, inv: InvestmentsDto, accounts: Account
     past.set(s, byMonth);
   }));
   // Une photo fait foi si elle date de la fin du mois et si rien d'antérieur n'a été ajouté depuis.
-  const entries = [...txs.map((t) => ({ on: toDay(t.date), at: t.createdAt })), ...operations.map((o) => ({ on: o.date, at: o.createdAt })), ...estates.map((e) => ({ on: toDay(e.purchaseDate), at: e.createdAt })), ...loans.map((l) => ({ on: l.releasedOn, at: l.createdAt })), ...added.map((a) => ({ on: "", at: a.createdAt }))];
+  const entries = [...txs.map((t) => ({ on: t.date, at: t.createdAt })), ...operations.map((o) => ({ on: o.date, at: o.createdAt })), ...estates.map((e) => ({ on: toDay(e.purchaseDate), at: e.createdAt })), ...loans.map((l) => ({ on: l.releasedOn, at: l.createdAt })), ...added.map((a) => ({ on: "", at: a.createdAt }))];
   const snapByMonth = new Map(snapshots.filter((s) => s.day >= addDays(monthEnd(monthOf(s.day)), -4) && !entries.some((e) => e.on <= s.day && toDay(e.at) > s.day)).map((s) => [monthOf(s.day), s]));
 
   return months.map((month) => {
@@ -184,7 +184,7 @@ async function getHistoryPoints(now: Day, inv: InvestmentsDto, accounts: Account
     const end = monthEnd(month);
     let cash = current.cash;
     for (const t of txs) {
-      if (toDay(t.date) <= end) continue;
+      if (t.date <= end) continue;
       const from = active.get(t.accountId), to = t.toAccountId ? active.get(t.toAccountId) : undefined;
       if (t.type === "income" && from) cash -= t.amount * from;
       if (t.type === "expense" && from) cash += t.amount * from;
