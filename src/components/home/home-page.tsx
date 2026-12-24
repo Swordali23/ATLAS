@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BellRing, Check, CircleAlert, CloudOff, FileUp, ScanSearch, SlidersHorizontal, Tag, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowRight, BellRing, Check, CircleAlert, CloudOff, DatabaseBackup, FileUp, ScanSearch, SlidersHorizontal, Tag, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { useCategories } from "@/components/category-picker";
@@ -11,6 +11,7 @@ import { useTxEditor } from "@/components/layout/shell";
 import { Money, useMoney } from "@/components/privacy";
 import { ForecastList, overdraft, useForecasts } from "@/components/recurring/forecast";
 import { dueLabel, type RecurringData } from "@/components/recurring/recurring-page";
+import { RestoreButton } from "@/components/settings/restore";
 import { TransactionRow } from "@/components/transactions/transaction-row";
 import { Card, CardHeader, ErrorState, Meter, Segmented, Skeleton } from "@/components/ui/basics";
 import { Button } from "@/components/ui/button";
@@ -135,7 +136,8 @@ function Welcome() {
   return (
     <Page title="Bienvenue dans Atlas" intro="Vos dépenses, votre budget et vos placements au même endroit. Tout reste sur cet ordinateur.">
       <Card className="divide-y divide-line">{steps.map((s) => <div key={s.title} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-5 sm:p-6"><span className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary"><s.icon className="size-6" /></span><div className="min-w-56 flex-1"><h2 className="text-lg font-semibold">{s.title}</h2><p className="text-muted">{s.text}</p></div>{s.action}</div>)}</Card>
-      <p className="text-sm text-muted">Vous retrouvez une sauvegarde ? <Link href="/reglages" className="text-primary underline underline-offset-4">Restaurez-la dans les réglages</Link>. Vous pouvez aussi <button type="button" onClick={() => create()} className="text-primary underline underline-offset-4">saisir une opération à la main</button> une fois un compte créé.</p>
+      <Card className="flex flex-wrap items-center gap-x-5 gap-y-3 p-5"><div className="min-w-56 flex-1"><h2 className="font-semibold">Vous aviez déjà Atlas ?</h2><p className="text-sm text-muted">Choisissez votre sauvegarde (.json), ou le fichier « dev.db » du dossier « prisma » de l’ancien Atlas.</p></div><RestoreButton empty><DatabaseBackup />Reprendre mes données</RestoreButton></Card>
+      <p className="text-sm text-muted">Vous pouvez aussi <button type="button" onClick={() => create()} className="text-primary underline underline-offset-4">saisir une opération à la main</button> une fois un compte créé.</p>
       {account && <AccountDialog onOpenChange={setAccount} account={null} />}
     </Page>
   );

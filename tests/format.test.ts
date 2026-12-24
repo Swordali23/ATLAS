@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { copyDate } from "@/lib/copies";
 import { formatDay, formatDayHeading, formatDayShort } from "@/lib/dates";
 import { axisFormat, formatMoney, formatPercent, formatShare, groupDigits, parseAmount } from "@/lib/money";
 
@@ -31,4 +32,10 @@ it("écrit « 1er » pour le premier du mois, et lui seul", () => {
   expect(formatDayHeading("2026-12-01", "2026-12-24")).toBe("Mardi 1er décembre");
   expect(formatDayShort("2026-12-11")).toBe("11 déc.");
   expect(formatDayShort("2026-12-21")).toBe("21 déc.");
+});
+
+it("lit la date d'une copie dans son nom et refuse tout autre fichier", () => {
+  expect(copyDate("atlas-2026-12-24-191245.db")).toEqual(new Date(2026, 11, 24, 19, 12, 45));
+  expect(copyDate("atlas-avant-remplacement-2026-12-24-18-12-45.db")?.toISOString()).toBe("2026-12-24T18:12:45.000Z");
+  for (const n of ["dev.db", "../atlas-2026-12-24-191245.db", "atlas-2026-12-24-191245.db/../x.db"]) expect(copyDate(n)).toBeNull();
 });

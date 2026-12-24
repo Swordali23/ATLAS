@@ -17,6 +17,8 @@ type Params = Record<string, string>;
 interface Context {
   params: Params; query: URLSearchParams;
   body: <T extends z.ZodType>(schema: T) => Promise<z.output<T>>;
+  /** Fichier envoyé tel quel. */
+  bytes: () => Promise<Buffer>;
   /** Champs envoyés seulement : un champ absent garde sa valeur, sans valeur par défaut. */
   patch: <T extends z.ZodObject>(schema: T) => Promise<Partial<z.output<T>>>;
 }
@@ -31,6 +33,7 @@ export function route(fn: (ctx: Context) => Promise<unknown>) {
         params: (await params) ?? {},
         query: new URL(request.url).searchParams,
         body: async (schema) => schema.parse(await read()),
+        bytes: async () => Buffer.from(await request.arrayBuffer()),
         patch: async <T extends z.ZodObject>(schema: T) => {
           const json = await read();
           const data = schema.partial().parse(json) as Record<string, unknown>;

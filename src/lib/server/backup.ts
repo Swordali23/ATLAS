@@ -1,7 +1,9 @@
 import "server-only";
-import { copyFile, mkdir, stat } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { Prisma } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
+import { copyDate } from "@/lib/copies";
 import { toDay } from "@/lib/dates";
 import { ApiError } from "@/lib/server/api";
 import { resetSeed } from "@/lib/server/seed";
@@ -22,14 +24,16 @@ export async function dump() {
   return { app: "atlas", version: 2, exportedAt: new Date().toISOString(), data };
 }
 
+// Next compile ce fichier : le chemin est résolu depuis le dossier du projet.
+const projectRoot = () => /* turbopackIgnore: true */ process.cwd();
+const copiesDir = () => path.join(projectRoot(), "backups");
+
 /** Copie de sécurité de la base avant toute opération qui efface. */
 export async function safetyCopy() {
   const url = (process.env.DATABASE_URL ?? "file:./dev.db").replace(/^file:/, "").split("?")[0];
-  // Next compile ce fichier : le chemin est résolu depuis le dossier du projet.
-  const root = /* turbopackIgnore: true */ process.cwd();
-  const db = path.isAbsolute(url) ? url : path.join(root, "prisma", url);
+  const db = path.isAbsolute(url) ? url : path.join(projectRoot(), "prisma", url);
   try { await stat(db); } catch { return null; }
-  const dir = path.join(root, "backups");
+  const dir = copiesDir();
   await mkdir(dir, { recursive: true });
   const name = `atlas-avant-remplacement-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.db`;
   await copyFile(db, path.join(dir, name));
@@ -44,12 +48,13 @@ function clean(name: Table, row: unknown): Row {
   const out: Row = {};
   for (const field of models.get(name)!) {
     const v = (row as Row)[field.name];
-    if (v === undefined) continue;
+    if (v === undefined || (v === null && field.isRequired)) continue;
     if (v !== null && field.type === "DateTime") {
-      const d = new Date(v as string);
+      const d = new Date(typeof v === "bigint" ? Number(v) : (v as string));
       if (Number.isNaN(d.getTime())) throw new ApiError(`Date illisible dans la sauvegarde (${name}).`);
       out[field.name] = d;
-    } else out[field.name] = v;
+    } else if (typeof v === "bigint" || (field.type === "Boolean" && typeof v === "number")) out[field.name] = field.type === "Boolean" ? Number(v) === 1 : Number(v);
+    else out[field.name] = v;
   }
   return out;
 }
@@ -85,6 +90,47 @@ export async function restore(input: unknown) {
   }, { timeout: 120_000 }).catch((e) => { console.error(e); throw new ApiError("La sauvegarde n’a pas pu être lue en entier. Vos données actuelles sont intactes."); });
   resetSeed();
   return { copy, accounts: data.Account?.length ?? 0, transactions: data.Transaction?.length ?? 0, portfolios: data.Portfolio?.length ?? 0 };
+}
+
+/** Lit une base Atlas (`dev.db` ou une copie automatique), même d'une version plus ancienne. */
+async function readDatabase(file: string): Promise<Dump> {
+  const db = new PrismaClient({ datasourceUrl: `file:${file.replace(/\\/g, "/")}?connection_limit=1`, log: [] });
+  try {
+    const present = new Set((await db.$queryRaw<{ name: string }[]>`SELECT name FROM sqlite_master WHERE type = 'table'`).map((t) => t.name));
+    if (!["Account", "Transaction", "Portfolio"].every((t) => present.has(t))) throw new ApiError("Ce fichier n’est pas une base Atlas.");
+    const data: Dump = {};
+    for (const t of TABLES) if (present.has(t)) data[t] = await db.$queryRawUnsafe<Row[]>(`SELECT * FROM "${t}"`);
+    return data;
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    console.error(e);
+    throw new ApiError("Ce fichier est abîmé ou n’est pas une base Atlas. Vos données actuelles sont intactes.");
+  } finally { await db.$disconnect(); }
+}
+
+/** Reprend un fichier `.db` envoyé par l'écran. On travaille sur un double, jamais sur l'original. */
+export async function restoreDatabase(bytes: Buffer) {
+  if (bytes.subarray(0, 15).toString("latin1") !== "SQLite format 3") throw new ApiError("Ce fichier n’est pas une base Atlas.");
+  const dir = await mkdtemp(path.join(tmpdir(), "atlas-"));
+  try {
+    const file = path.join(dir, "reprise.db");
+    await writeFile(file, bytes);
+    return await restore({ app: "atlas", data: await readDatabase(file) });
+  } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
+}
+
+/** Copies faites toutes seules, de la plus récente à la plus ancienne. */
+export async function listCopies() {
+  const names = await readdir(copiesDir()).catch(() => [] as string[]);
+  return names.flatMap((name) => { const at = copyDate(name); return at ? [{ name, before: name.includes("avant-remplacement"), savedAt: at.toISOString() }] : []; })
+    .sort((x, y) => y.savedAt.localeCompare(x.savedAt));
+}
+
+export async function restoreCopy(name: string) {
+  if (!copyDate(name)) throw new ApiError("Cette copie n’existe pas.");
+  const file = path.join(copiesDir(), name);
+  try { await stat(file); } catch { throw new ApiError("Cette copie n’existe plus.", 404); }
+  return restore({ app: "atlas", data: await readDatabase(file) });
 }
 
 export async function wipe() {

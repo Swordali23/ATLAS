@@ -15,6 +15,23 @@ En ligne de commande :
 npm start
 ```
 
+## Mettre Atlas à jour
+
+Vos données restent dans le dossier d'Atlas : ne supprimez pas l'ancien avant d'avoir vérifié le nouveau.
+
+**Dossier téléchargé depuis GitHub**
+
+1. Fermez la fenêtre noire d'Atlas.
+2. Téléchargez la nouvelle version : bouton vert **Code → Download ZIP**, puis décompressez-la à côté de l'ancienne.
+3. Double-cliquez sur `Atlas.bat` ou `Atlas.command` dans le nouveau dossier.
+4. Sur l'écran de bienvenue, cliquez sur **Reprendre mes données** et choisissez le fichier `dev.db` du dossier `prisma` de l'ancien Atlas.
+
+**Dossier récupéré avec Git** : fermez Atlas, lancez cette commande, puis relancez Atlas. Vos données ne bougent pas.
+
+```bash
+git pull
+```
+
 ## Ce que fait Atlas
 
 | Page | À quoi elle sert |
@@ -37,7 +54,7 @@ Raccourcis : `Ctrl K` pour tout chercher, `N` pour saisir une opération.
 - Elles sont dans `prisma/dev.db`, sur votre ordinateur. Aucun compte, aucun serveur.
 - Atlas refuse les connexions venant d'une autre machine.
 - Seuls les symboles de vos placements (« AI.PA ») et ce que vous tapez pour chercher un titre sont envoyés à Yahoo Finance et CoinGecko, pour obtenir les cours. Jamais vos montants ni vos quantités.
-- Une copie de la base est faite à chaque lancement dans `backups/` (les 30 dernières). **Réglages → Vos données** permet de sauvegarder, restaurer ou tout effacer.
+- Une copie de la base est faite à chaque lancement dans `backups/` (les 30 dernières). **Réglages → Vos données** permet de sauvegarder, restaurer, revenir à une de ces copies ou tout effacer.
 - Pour changer d'ordinateur : sauvegardez, puis restaurez sur le nouveau.
 
 **Ce dépôt ne contient que du code.** Bases, relevés, exports et PDF sont exclus par `.gitignore` et refusés à l'envoi par un contrôle automatique.

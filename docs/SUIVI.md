@@ -17,7 +17,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Suppression d'opérations annulable pendant dix secondes
 - Courbe du patrimoine net sur l'Accueil, courbe de la valeur des placements
 - Objectifs, simulateurs (immobilier, épargne, retraite), recherche `Ctrl K`
-- Sauvegarde, restauration (ancienne version comprise), export CSV
+- Sauvegarde, restauration (ancienne version comprise), retour à une copie automatique, reprise de la base d'un autre dossier Atlas, export CSV
 - Téléphone (mise en page), thème sombre, montants masqués
 - Trois relectures complètes (calculs, interface) : 42 défauts corrigés, chaque règle de calcul couverte par un test
 
