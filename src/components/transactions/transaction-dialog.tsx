@@ -1,5 +1,6 @@
 "use client";
 
+import { Split } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { CategoryPicker, useCategories } from "@/components/category-picker";
@@ -16,6 +17,7 @@ import type { AccountDto } from "@/lib/server/wealth";
 import { AccountDialog } from "@/components/wealth/account-dialog";
 import { offerRule } from "./learn";
 import { removeTransactions } from "./remove";
+import { SplitDialog } from "./split-dialog";
 
 type Type = "expense" | "income" | "transfer";
 export type TxDraft = Partial<Pick<TxDto, "type" | "amount" | "description" | "category" | "date" | "accountId" | "toAccountId" | "refund">>;
@@ -42,6 +44,7 @@ function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void;
   const [notes, setNotes] = React.useState(tx?.notes ?? "");
   const [tried, setTried] = React.useState(false);
   const [newAccount, setNewAccount] = React.useState(false);
+  const [splitting, setSplitting] = React.useState(false);
 
   const fallback = React.useMemo(() => { let last: string | null = null; try { last = localStorage.getItem(LAST); } catch { /* */ } return accounts?.find((a) => a.id === last)?.id ?? accounts?.[0]?.id ?? ""; }, [accounts]);
   const accountId = account || fallback;
@@ -61,6 +64,10 @@ function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void;
   const show = (e: string | null) => (tried ? e : null);
   const options = (accounts ?? []).map((a) => ({ value: a.id, label: a.name, hint: m.full(a.balance, a.currency) }));
 
+  // On répartit l'opération enregistrée : une modification en cours serait perdue.
+  const dirty = !!tx && (type !== tx.type || value !== tx.amount || description !== tx.description || (picked && picked !== tx.category) || date !== tx.date || accountId !== tx.accountId || notes !== (tx.notes ?? ""));
+  if (tx && splitting) return <SplitDialog tx={tx} onOpenChange={onOpenChange} />;
+
   const submit = async () => {
     setTried(true);
     if (Object.values(errors).some(Boolean)) throw new Error("Il manque une information : regardez les champs signalés.");
@@ -70,7 +77,7 @@ function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void;
     await save(tx ? "PATCH" : "POST", tx ? `/api/transactions/${tx.id}` : "/api/transactions", body);
     try { localStorage.setItem(LAST, accountId); } catch { /* */ }
     toast.success(tx ? "Opération modifiée" : `${{ expense: "Dépense", income: refund ? "Remboursement" : "Revenu", transfer: "Virement" }[type]} de ${m.full(value!, accounts?.find((a) => a.id === accountId)?.currency)} : c’est noté`);
-    if (tx && type !== "transfer" && !body.refund && body.category !== tx.category) void offerRule(tx.rawLabel ?? body.description, type, body.category);
+    if (tx && type !== "transfer" && !body.refund && !tx.splitId && body.category !== tx.category) void offerRule(tx.rawLabel ?? body.description, type, body.category);
   };
 
   return (
@@ -85,6 +92,10 @@ function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void;
       </div>
       <Field label="Libellé" optional={type === "transfer"} error={show(errors.description)}><Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={type === "income" ? "Salaire de décembre" : type === "transfer" ? "Vers mon livret" : "Courses, restaurant…"} maxLength={200} /></Field>
       {type !== "transfer" && <Field label="Catégorie" hint={type === "income" && refund ? `Vient en déduction de vos dépenses « ${category} ».` : undefined}><CategoryPicker kind={type} refund={type === "income" ? refund : undefined} value={category} onChange={(name, back) => { setPicked(name); setRefund(back); }} /></Field>}
+      {tx && tx.type === type && type !== "transfer" && !refund && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        {tx.splitId && <span className="text-muted">Partie d’un paiement de {m.full(tx.splitTotal ?? tx.amount, tx.account.currency)}.</span>}
+        <Button variant="link" size="inline" className="text-sm" disabled={dirty} onClick={() => setSplitting(true)}><Split />{tx.splitId ? "Modifier la répartition" : "Répartir entre plusieurs catégories"}</Button>
+        {dirty && <span className="text-muted">Enregistrez d’abord vos changements.</span>}</div>}
       <div className={type === "transfer" ? "grid gap-4 sm:grid-cols-2" : ""}>
         <Field label={type === "transfer" ? "Depuis" : "Compte"}><Select value={accountId} onChange={setAccount} options={options} /></Field>
         {type === "transfer" && <Field label="Vers" error={show(errors.to)}><Select value={target} onChange={setTo} options={options.filter((o) => o.value !== accountId)} /></Field>}

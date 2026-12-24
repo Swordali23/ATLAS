@@ -8,13 +8,15 @@ import { cn } from "@/lib/utils";
 
 const box = "w-full rounded-lg border border-line-strong/60 bg-surface px-3 text-ink transition-colors placeholder:text-muted/70 hover:border-line-strong focus-visible:border-primary focus-visible:outline-offset-0 disabled:opacity-60 aria-invalid:border-bad-fill";
 
-const FieldContext = React.createContext<{ id?: string; describedBy?: string; invalid?: boolean }>({});
+const FieldContext = React.createContext<{ id?: string; label?: string; describedBy?: string; invalid?: boolean }>({});
+/** Pour un champ maison placé dans `Field` : son identifiant, son libellé, son aide. */
+export const useField = () => React.useContext(FieldContext);
 
 export function Field({ label, hint, error, optional, children, className }: { label: string; hint?: React.ReactNode; error?: string | null; optional?: boolean; children: React.ReactNode; className?: string }) {
   const id = React.useId();
   const note = error || hint;
   return (
-    <FieldContext.Provider value={{ id, describedBy: note ? `${id}-n` : undefined, invalid: !!error }}>
+    <FieldContext.Provider value={{ id, label, describedBy: note ? `${id}-n` : undefined, invalid: !!error }}>
       <div className={cn("min-w-0 space-y-1.5", className)}>
         <label htmlFor={id} className="block text-sm font-medium">{label}{optional && <span className="font-normal text-muted"> (facultatif)</span>}</label>
         {children}

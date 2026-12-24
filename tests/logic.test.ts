@@ -7,7 +7,7 @@ import { borrowable, loanStatus, monthlyPayment, schedule } from "@/lib/loans";
 import { parseAmount, parseAmountExpression, round2, sum } from "@/lib/money";
 import { monthsToGoal, project, requiredMonthly } from "@/lib/projection";
 import { detectRecurring, dueDates, forecast, nextDue, type Occurrence } from "@/lib/recurring";
-import { asSpending, byCategory, cumulative, previousPeriod, totals, type ReportTx, trend, categoryMonths } from "@/lib/report";
+import { asSpending, byCategory, cumulative, previousPeriod, totals, type ReportTx, trend, categoryMonths, joinSplits } from "@/lib/report";
 
 describe("budget", () => {
   const lines = [{ month: "2026-03", amount: 300 }, { month: "2026-06", amount: 400 }];
@@ -119,6 +119,12 @@ describe("bilan", () => {
     expect(previousPeriod("2026-03-01", "2026-03-31")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
     expect(previousPeriod("2026-01-01", "2026-12-31")).toEqual({ from: "2025-01-01", to: "2025-12-31" });
     expect(previousPeriod("2026-03-10", "2026-03-19")).toEqual({ from: "2026-02-28", to: "2026-03-09" });
+  });
+  it("réunit les parties d'un paiement réparti", () => {
+    const part = (id: string, amount: number, category: string, splitId: string | null = "s") => ({ id, amount, category, splitId });
+    expect(joinSplits([part("a", 60, "Courses"), part("x", 5, "Loisirs", null), part("b", 25.5, "Vêtements"), part("c", 0.1, "Loisirs", "autre")]))
+      .toEqual([part("a", 85.5, "Courses"), part("x", 5, "Loisirs", null), part("c", 0.1, "Loisirs", "autre")]);
+    expect(joinSplits([part("a", 10, "Courses"), part("b", 30, "Vêtements")])).toEqual([part("a", 40, "Vêtements")]);
   });
   it("range chaque catégorie mois par mois", () => {
     const list = [tx("2026-02-03", "expense", 100, "Courses"), tx("2026-04-03", "expense", 50, "Courses"), tx("2026-04-04", "expense", 20, "Loisirs"), tx("2026-05-01", "expense", 10, "Courses"), tx("2026-05-02", "expense", 99, "Épargne"), tx("2026-05-02", "income", 900, "Salaire")];

@@ -5,7 +5,7 @@ import { FALLBACK_CATEGORY, SAVINGS_CATEGORY } from "@/lib/categories";
 import { checkExpenses, historyStart } from "@/lib/checks";
 import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthStart, today, toDate, toDay, type Day, type Month } from "@/lib/dates";
 import { round2, sum } from "@/lib/money";
-import { asSpending, byCategory, categoryKind, categoryMonths, coveredMonths, cumulative, monthlySeries, previousPeriod, topMerchants, totals, type ReportTx } from "@/lib/report";
+import { asSpending, byCategory, categoryKind, categoryMonths, joinSplits, coveredMonths, cumulative, monthlySeries, previousPeriod, topMerchants, totals, type ReportTx } from "@/lib/report";
 import { getRates } from "@/lib/server/market";
 import { prisma } from "@/lib/prisma";
 
@@ -14,7 +14,7 @@ type TxRow = Prisma.TransactionGetPayload<{ include: typeof TX_INCLUDE }>;
 
 export const serializeTx = (t: TxRow) => ({
   id: t.id, accountId: t.accountId, toAccountId: t.toAccountId, type: t.type as "income" | "expense" | "transfer", amount: t.amount,
-  description: t.description, rawLabel: t.rawLabel, category: t.category, date: toDay(t.date), notes: t.notes, refund: t.refund, importBatchId: t.importBatchId, account: t.account,
+  description: t.description, rawLabel: t.rawLabel, category: t.category, date: toDay(t.date), notes: t.notes, refund: t.refund, splitId: t.splitId, splitTotal: t.splitTotal, importBatchId: t.importBatchId, account: t.account,
 });
 export type TxDto = ReturnType<typeof serializeTx>;
 
@@ -48,7 +48,7 @@ export async function loadTx(from: Day, to: Day, accountId?: string): Promise<Re
   const euros = await euroConverter();
   const rows = await prisma.transaction.findMany({
     where: { date: { gte: toDate(from), lte: toDate(to) }, ...(accountId && { accountId }) },
-    select: { id: true, date: true, type: true, refund: true, amount: true, category: true, description: true, accountId: true, account: { select: { currency: true } } },
+    select: { id: true, date: true, type: true, refund: true, amount: true, category: true, description: true, accountId: true, splitId: true, account: { select: { currency: true } } },
     orderBy: { date: "asc" },
   });
   return rows.map(({ account, ...r }) => asSpending({ ...r, amount: euros(r.amount, account.currency), date: toDay(r.date) }));
@@ -153,7 +153,7 @@ export async function getReport(from: Day, to: Day, accountId?: string) {
     incomes: byCategory(txs, "income", isNeutral),
     merchants: topMerchants(txs, isNeutral, 20),
     checks: checks.list.filter((c) => !dismissed.includes(c.id)), subscriptions: checks.subscriptions, pastMonths: checks.months,
-    biggest: txs.filter((t) => t.type === "expense" && t.amount > 0 && !isNeutral(t.category, t.type)).sort((a, b) => b.amount - a.amount).slice(0, 6),
+    biggest: joinSplits(txs.filter((t) => t.type === "expense" && t.amount > 0 && !isNeutral(t.category, t.type))).sort((a, b) => b.amount - a.amount).slice(0, 6),
     uncategorized: txs.filter((t) => t.category === FALLBACK_CATEGORY && t.type !== "transfer").length,
     months: months.length > 1 ? monthlySeries(txs, months[0], months[months.length - 1], isNeutral) : [],
     table: months.length > 1 ? categoryMonths(txs, months[0], months[months.length - 1], monthOf(now), isNeutral) : null,

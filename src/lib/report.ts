@@ -2,12 +2,26 @@ import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthSt
 import { cleanLabel, merchantKey } from "@/lib/import/labels";
 import { round2, sum } from "@/lib/money";
 
-export interface ReportTx { id: string; date: Day; type: string; amount: number; category: string; description: string; accountId?: string }
+export interface ReportTx { id: string; date: Day; type: string; amount: number; category: string; description: string; accountId?: string; splitId?: string | null }
 
 /** Un remboursement est une rentrée d'argent pour le compte, mais une dépense en moins pour le bilan et le budget. */
 export const asSpending = <T extends { type: string; amount: number; refund?: boolean }>(t: T): T => (t.refund && t.type === "income" ? { ...t, type: "expense", amount: -t.amount } : t);
 /** Sorte de catégorie d'une opération. */
 export const categoryKind = (t: { type: string; refund?: boolean }) => (t.refund && t.type === "income" ? "expense" : t.type);
+
+/** Un paiement réparti entre plusieurs catégories redevient une seule ligne, dans sa plus grosse catégorie. Pour tout ce qui regarde le paiement et non la catégorie. */
+export function joinSplits<T extends { amount: number; category: string; splitId?: string | null }>(txs: T[]): T[] {
+  const groups = new Map<string, T[]>();
+  for (const t of txs) if (t.splitId) groups.set(t.splitId, [...(groups.get(t.splitId) ?? []), t]);
+  const seen = new Set<string>();
+  return txs.flatMap((t) => {
+    if (!t.splitId) return [t];
+    if (seen.has(t.splitId)) return [];
+    seen.add(t.splitId);
+    const parts = groups.get(t.splitId)!;
+    return [{ ...t, amount: sum(parts.map((p) => p.amount)), category: parts.reduce((a, p) => (p.amount > a.amount ? p : a)).category }];
+  });
+}
 
 /** Catégorie hors dépenses et revenus ; « savings » pour l'argent mis de côté. */
 export interface NeutralLookup { (category: string, type: string): boolean | "savings" }
@@ -46,12 +60,14 @@ export function byCategory(txs: ReportTx[], type: "expense" | "income", isNeutra
 }
 
 export function topMerchants(txs: ReportTx[], isNeutral: NeutralLookup, limit = 8): MerchantTotal[] {
-  const map = new Map<string, MerchantTotal>();
+  const map = new Map<string, MerchantTotal>(), splits = new Set<string>();
   for (const t of txs) {
     if (t.type !== "expense" || isNeutral(t.category, t.type)) continue;
     const key = merchantKey(t.description);
     const m = map.get(key) ?? { key, name: cleanLabel(t.description), total: 0, count: 0, category: t.category };
-    m.total = round2(m.total + t.amount); m.count++;
+    m.total = round2(m.total + t.amount);
+    if (!t.splitId || !splits.has(t.splitId)) m.count++;
+    if (t.splitId) splits.add(t.splitId);
     map.set(key, m);
   }
   return [...map.values()].filter((m) => m.total > 0).sort((a, b) => b.total - a.total).slice(0, limit);

@@ -9,7 +9,7 @@ const schema = z.object({
   items: z.array(z.object({
     id: f.id, accountId: f.id, toAccountId: f.id.nullable(), type: z.enum(["income", "expense", "transfer"]), amount: f.amount,
     description: z.string().min(1).max(500), rawLabel: z.string().max(2000).nullable(), category: f.text, date: f.day,
-    notes: z.string().max(5000).nullable(), importBatchId: f.id.nullable(), refund: z.boolean().default(false), createdAt: z.iso.datetime(),
+    notes: z.string().max(5000).nullable(), importBatchId: f.id.nullable(), refund: z.boolean().default(false), splitId: f.id.nullable().default(null), splitTotal: z.number().positive().nullable().default(null), createdAt: z.iso.datetime(),
   })).min(1).max(5000),
 });
 

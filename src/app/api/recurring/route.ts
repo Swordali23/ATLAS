@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { addMonths, monthStart, today, toDate, toDay } from "@/lib/dates";
 import { detectRecurring, type Frequency } from "@/lib/recurring";
+import { joinSplits } from "@/lib/report";
 import { merchantKey } from "@/lib/import";
 import { f, route, withDates } from "@/lib/server/api";
 import { neutralLookup } from "@/lib/server/queries";
@@ -16,7 +17,7 @@ export const GET = route(async () => {
   ]);
   const hidden = new Set<string>(dismissed ? JSON.parse(dismissed.value) : []);
   const known = new Set(items.map((i) => `${i.type}:${merchantKey(i.description)}`));
-  const detected = detectRecurring(txs.filter((t) => !t.refund).map((t) => ({ ...t, date: toDay(t.date) })), today())
+  const detected = detectRecurring(joinSplits(txs.filter((t) => !t.refund)).map((t) => ({ ...t, date: toDay(t.date) })), today())
     .filter((d) => !hidden.has(d.key) && !known.has(d.key) && isNeutral(d.category, d.type) !== true);
   // Dernier paiement retrouvé dans les opérations, pour ne pas compter deux fois une échéance déjà passée.
   const seen = new Map<string, string>();

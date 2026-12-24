@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 export const GET = route(async ({ query }) => {
   const label = query.get("label") ?? "", kind = query.get("kind") ?? "expense", category = query.get("category") ?? "";
   const key = merchantKey(label);
-  const txs = await prisma.transaction.findMany({ where: { type: kind, refund: false, NOT: { category } }, select: { id: true, description: true, category: true } });
+  const txs = await prisma.transaction.findMany({ where: { type: kind, refund: false, splitId: null, NOT: { category } }, select: { id: true, description: true, category: true } });
   const ids = txs.filter((t) => merchantKey(t.description) === key).map((t) => t.id);
   return { key, count: ids.length };
 });

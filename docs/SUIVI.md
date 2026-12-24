@@ -7,6 +7,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Socle : Next.js 16, React 19, Prisma 6, aucune vulnérabilité connue au dernier `npm audit`
 - Import CSV et Excel de n'importe quelle banque (15 formats testés, dépenses en positif remises à l'endroit), colonnes à la main en secours, doublons, solde, annulation
 - Catégories libres, classement automatique qui apprend, budgets par catégorie avec report
+- Paiement réparti entre plusieurs catégories (`splitId`, `splitTotal`, `joinSplits`) : le solde ne bouge pas, un nouvel import du même relevé reconnaît le paiement
 - Remboursements : une rentrée d'argent peut venir en déduction d'une catégorie de dépense (`refund`, `asSpending`)
 - Bilan d'un mois ou d'une période, abonnements repérés, échéances
 - « À vérifier » et « Où économiser » sur le Bilan, sans IA (`src/lib/checks.ts`) : paiement en double, montant inhabituel, abonnement qui augmente, catégorie au-dessus de sa moyenne, frais bancaires, abonnements semblables, petits achats. « C'est normal » écarte un point. Rappel sur l'Accueil.
