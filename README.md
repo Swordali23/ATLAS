@@ -26,7 +26,7 @@ npm start
 | **Bilan** | Dépenses d'un mois ou de la période du relevé, comparées à la période d'avant |
 | **Abonnements** | Échéances suivies, abonnements et hausses de prix repérés tout seuls |
 | **Patrimoine** | Comptes, immobilier, crédits avec amortissement, rapport PDF |
-| **Investissements** | PEA, compte-titres, crypto, assurance vie, dividendes, alertes de prix, analyse |
+| **Investissements** | PEA, compte-titres, crypto, assurance vie, dividendes, alertes de prix, analyse, résumé à copier dans Claude |
 | **Objectifs** | Combien mettre de côté chaque mois pour y arriver |
 | **Simulateurs** | Achat immobilier, épargne, retraite |
 

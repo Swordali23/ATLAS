@@ -1,6 +1,6 @@
 "use client";
 
-import { BellRing, CalendarClock, CloudOff, Ellipsis, HandCoins, Pencil, Plus, RefreshCw, ShieldCheck, TrendingUp } from "lucide-react";
+import { BellRing, CalendarClock, ClipboardCopy, CloudOff, Ellipsis, HandCoins, Pencil, Plus, RefreshCw, ShieldCheck, TrendingUp } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { MonthBars, Sparkline } from "@/components/charts";
@@ -18,6 +18,7 @@ import { plural } from "@/lib/text";
 import type { HoldingDto, InvestmentsDto, PortfolioDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
 import { AnalysisView } from "./analysis-view";
+import { CopyDialog } from "./copy-dialog";
 import { HoldingDialog, OperationDialog, PORTFOLIO_LABELS, PortfolioDialog } from "./dialogs";
 import { HoldingPanel, OperationList, SOURCE_NOTE } from "./holding-panel";
 
@@ -30,6 +31,7 @@ export function InvestmentsPage() {
   const m = useMoney();
   const { data, error, mutate, isValidating } = useApi<InvestmentsDto>("/api/investments", { refreshInterval: 120_000 });
   const [open, setOpen] = React.useState<Open>(null);
+  const [copying, setCopying] = React.useState(false);
   const close = () => setOpen(null);
   // La fenêtre ouverte suit les données : après un achat, elle montre la nouvelle position.
   const live = (o: NonNullable<Open>) => { const p = data?.portfolios.find((x) => x.id === o.portfolio?.id) ?? null; return { p, h: o.kind !== "portfolio" ? p?.holdings.find((x) => x.id === o.holding?.id) ?? null : null }; };
@@ -42,7 +44,7 @@ export function InvestmentsPage() {
   const target = current ? live(current) : null;
 
   return (
-    <Page title="Investissements" wide actions={<><Button variant="ghost" size="icon" aria-label="Actualiser les cours" onClick={() => mutate()}><RefreshCw className={cn(isValidating && "animate-spin")} /></Button><Button onClick={() => setOpen({ kind: "portfolio", portfolio: null })}><Plus />Portefeuille</Button></>}>
+    <Page title="Investissements" wide actions={<><Button variant="ghost" size="icon" aria-label="Actualiser les cours" onClick={() => mutate()}><RefreshCw className={cn(isValidating && "animate-spin")} /></Button>{!!data?.portfolios.length && <Button variant="secondary" onClick={() => setCopying(true)}><ClipboardCopy />Copier pour Claude</Button>}<Button onClick={() => setOpen({ kind: "portfolio", portfolio: null })}><Plus />Portefeuille</Button></>}>
       {error && !data ? <Card><ErrorState error={error} retry={() => mutate()} /></Card> : !data ? <><Skeleton className="h-36 rounded-2xl" /><Skeleton className="h-80 rounded-2xl" /></> : !data.portfolios.length ? (
         <Card><Empty icon={TrendingUp} title="Ajoutez votre premier portefeuille" action={<Button onClick={() => setOpen({ kind: "portfolio", portfolio: null })}><Plus />Ajouter un portefeuille</Button>}>PEA, compte-titres, crypto, assurance vie : vous indiquez vos lignes, Atlas suit les cours et calcule vos gains.</Empty></Card>
       ) : (
@@ -59,6 +61,7 @@ export function InvestmentsPage() {
           {view === "analyse" ? <AnalysisView /> : view === "dividendes" ? <DividendsView /> : data.portfolios.map((p) => <PortfolioCard key={p.id} p={p} onOpen={(kind, holding) => setOpen(kind === "portfolio" ? { kind, portfolio: p } : { kind, portfolio: p, holding })} />)}
         </>
       )}
+      {copying && data && <CopyDialog data={data} onOpenChange={setCopying} />}
       {current?.kind === "portfolio" && <PortfolioDialog key={current.portfolio?.id} portfolio={target?.p ?? null} onOpenChange={close} />}
       {current?.kind === "holding" && target?.p && <HoldingDialog key={current.holding?.id} holding={target.h} portfolioId={target.p.id} onOpenChange={close} />}
       {current?.kind === "operation" && target?.p && <OperationDialog portfolio={target.p} holding={target.h} onOpenChange={close} />}
