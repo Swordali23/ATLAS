@@ -145,6 +145,6 @@ const cell = (v: unknown) => { const s = String(v ?? ""); const safe = /^[=+\-@\
 /** Export lisible dans Excel : point-virgule, virgule décimale, marque UTF-8. */
 export async function transactionsCsv() {
   const txs = await prisma.transaction.findMany({ include: { account: true }, orderBy: { date: "desc" } });
-  const lines = txs.map((t) => [toDay(t.date), t.account.name, t.description, t.category, t.type === "transfer" ? "Virement" : t.type === "income" ? "Revenu" : "Dépense", ((t.type === "income" ? 1 : -1) * t.amount).toFixed(2).replace(".", ","), t.notes].map(cell).join(";"));
+  const lines = txs.map((t) => [toDay(t.date), t.account.name, t.description, t.category, t.type === "transfer" ? "Virement" : t.refund ? "Remboursement" : t.type === "income" ? "Revenu" : "Dépense", ((t.type === "income" ? 1 : -1) * t.amount).toFixed(2).replace(".", ","), t.notes].map(cell).join(";"));
   return `\ufeff${["Date;Compte;Libellé;Catégorie;Type;Montant;Note", ...lines].join("\r\n")}\r\n`;
 }

@@ -38,7 +38,7 @@ git pull
 |---|---|
 | **Accueil** | Patrimoine, reste à dépenser ce mois-ci, choses à regarder |
 | **Budget** | Une limite par catégorie, report d'un mois sur l'autre, proposition à partir de vos moyennes |
-| **Opérations** | Recherche, filtres, classement en un clic ou en masse |
+| **Opérations** | Recherche, filtres, classement en un clic ou en masse, remboursements déduits de la dépense |
 | **Import** | Relevé CSV ou Excel de n'importe quelle banque, doublons repérés, annulation possible |
 | **Bilan** | Dépenses d'un mois ou de la période du relevé, comparées à la période d'avant, avec ce qui est à vérifier (doublon, hausse, montant inhabituel), des pistes d'économies et un résumé à copier dans Claude |
 | **Abonnements** | Échéances suivies, solde prévu à 30 jours, abonnements et hausses de prix repérés tout seuls |

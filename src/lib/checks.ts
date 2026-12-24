@@ -2,7 +2,7 @@ import { addDays, addMonths, daysBetween, formatDayShort, monthEnd, monthOf, mon
 import { cleanLabel, isGeneric, merchantKey } from "@/lib/import/labels";
 import { round2, sum } from "@/lib/money";
 import { detectRecurring, FREQUENCIES, monthlyCost, type Detected } from "@/lib/recurring";
-import type { NeutralLookup, ReportTx } from "@/lib/report";
+import { coveredMonths, type NeutralLookup, type ReportTx } from "@/lib/report";
 import { normalize } from "@/lib/text";
 
 /** Un point relevé dans les dépenses. `{0}` et `{1}` dans le texte sont remplacés par `amounts`, que l'écran sait masquer. */
@@ -28,7 +28,9 @@ const listNames = (n: string[]) => (n.length < 2 ? n.join("") : `${n.slice(0, -1
 /** Ce qui peut clocher et où économiser. Uniquement des règles fixes : mêmes données, même résultat. */
 export function checkExpenses({ txs, from, to, today, isNeutral, account, names }: CheckInput): Checks {
   const end = to < today ? to : today;
-  const all = txs.filter((t) => t.type === "expense" && t.date <= end && !isNeutral(t.category, t.type)).sort((a, b) => a.date.localeCompare(b.date));
+  // `net` garde les remboursements (négatifs) pour les totaux ; les autres règles ne regardent que les paiements.
+  const net = txs.filter((t) => t.type === "expense" && t.date <= end && !isNeutral(t.category, t.type)).sort((a, b) => a.date.localeCompare(b.date));
+  const all = net.filter((t) => t.amount > 0);
   const inside = all.filter((t) => t.date >= from);
   const groups = new Map<string, ReportTx[]>();
   for (const t of all) { const k = merchantKey(t.description); groups.set(k, [...(groups.get(k) ?? []), t]); }
@@ -37,7 +39,7 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
 
   // Mois complets d'avant, pour savoir ce qui est habituel. Un premier mois entamé fausserait la moyenne.
   const start = all[0] ? (Number(all[0].date.slice(8)) > 5 ? addMonths(monthOf(all[0].date), 1) : monthOf(all[0].date)) : monthOf(from);
-  const covered = new Set(all.map((t) => monthOf(t.date))); // un mois jamais importé n'est pas un mois à 0 €
+  const covered = coveredMonths(txs); // un mois jamais importé n'est pas un mois à 0 €
   const earliest = addMonths(monthOf(from), -6), lastBefore = addMonths(monthOf(from), -1);
   const past = (start > earliest ? start : earliest) <= lastBefore ? monthRange(start > earliest ? start : earliest, lastBefore).filter((m) => covered.has(m)) : [];
   const whole = from === monthStart(monthOf(from)) && to === monthEnd(monthOf(to));
@@ -96,8 +98,8 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
   // 4. Catégories nettement au-dessus de leur moyenne.
   if (past.length >= 3 && length >= 0.65) {
     const spikes = [...new Set(inside.map((t) => t.category))].filter((c) => c !== names.fallback && c !== names.fees).map((category) => {
-      const usual = round2((sum(all.filter((t) => t.category === category && past.includes(monthOf(t.date))).map((t) => t.amount)) / past.length) * length);
-      return { category, usual, total: sum(inside.filter((t) => t.category === category).map((t) => t.amount)) };
+      const usual = round2((sum(net.filter((t) => t.category === category && past.includes(monthOf(t.date))).map((t) => t.amount)) / past.length) * length);
+      return { category, usual, total: sum(net.filter((t) => t.date >= from && t.category === category).map((t) => t.amount)) };
     }).filter((c) => c.usual > 0 && c.total > c.usual * 1.4 && c.total - c.usual >= 50).sort((a, b) => b.total - b.usual - (a.total - a.usual));
     for (const c of spikes.slice(0, 3)) list.push({ id: `spike:${c.category}:${from}:${to}`, group: "verify", title: `${c.category} : plus que d’habitude`, text: `{0} sur cette période, contre {1} en moyenne pour la même durée.`, amounts: [c.total, c.usual], href: link({ categorie: c.category }), action: "Voir le détail" });
   }

@@ -54,7 +54,7 @@ async function create() {
     }
     // Catégories déjà utilisées dans les opérations et les récurrents.
     const used = [
-      ...(await tx.transaction.findMany({ distinct: ["category", "type"], select: { category: true, type: true } })),
+      ...(await tx.transaction.findMany({ where: { refund: false }, distinct: ["category", "type"], select: { category: true, type: true } })),
       ...(await tx.recurringTransaction.findMany({ distinct: ["category", "type"], select: { category: true, type: true } })),
     ];
     for (const { category, type } of used) {

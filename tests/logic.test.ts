@@ -7,7 +7,7 @@ import { borrowable, loanStatus, monthlyPayment, schedule } from "@/lib/loans";
 import { parseAmount, parseAmountExpression, round2, sum } from "@/lib/money";
 import { monthsToGoal, project, requiredMonthly } from "@/lib/projection";
 import { detectRecurring, dueDates, forecast, nextDue, type Occurrence } from "@/lib/recurring";
-import { cumulative, previousPeriod, totals, type ReportTx, trend } from "@/lib/report";
+import { asSpending, byCategory, cumulative, previousPeriod, totals, type ReportTx, trend } from "@/lib/report";
 
 describe("budget", () => {
   const lines = [{ month: "2026-03", amount: 300 }, { month: "2026-06", amount: 400 }];
@@ -195,4 +195,21 @@ describe("évolution d'une catégorie", () => {
     expect(trend([t("2026-12-01", 5), t("2026-12-20", 5)], "2026-12", "2026-12")).toBeNull();
     expect(trend([], "2026-12", "2026-12")).toBeNull();
   });
+});
+
+describe("remboursements", () => {
+  const none = () => false;
+  const row = (type: string, amount: number, category: string, refund = false): ReportTx => asSpending({ id: `${type}${amount}`, date: "2026-12-10", type, amount, category, description: "Boutique Exemple", refund });
+  const list = [row("expense", 200, "Shopping"), row("expense", 60, "Alimentation"), row("income", 150, "Shopping", true), row("income", 2000, "Salaire")];
+  it("baissent la dépense sans gonfler les revenus, pour le même solde", () => {
+    const with_ = totals(list, none), without = totals(list.map((t) => (t.amount < 0 ? { ...t, type: "income", amount: -t.amount } : t)), none);
+    expect(with_).toMatchObject({ income: 2000, expense: 110, net: 1890 });
+    expect(without).toMatchObject({ income: 2150, expense: 260, net: 1890 });
+  });
+  it("sont déduits de leur catégorie, qui reste cohérente avec le total", () => {
+    const c = byCategory(list, "expense", none);
+    expect(c.map((x) => [x.name, x.total])).toEqual([["Alimentation", 60], ["Shopping", 50]]);
+    expect(byCategory(list, "income", none).map((x) => x.name)).toEqual(["Salaire"]);
+  });
+  it("une dépense marquée par erreur reste une dépense", () => expect(row("expense", 10, "Shopping", true)).toMatchObject({ type: "expense", amount: 10 }));
 });

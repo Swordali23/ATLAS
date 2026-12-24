@@ -3,6 +3,12 @@ import { cleanLabel, merchantKey } from "@/lib/import/labels";
 import { round2, sum } from "@/lib/money";
 
 export interface ReportTx { id: string; date: Day; type: string; amount: number; category: string; description: string; accountId?: string }
+
+/** Un remboursement est une rentrée d'argent pour le compte, mais une dépense en moins pour le bilan et le budget. */
+export const asSpending = <T extends { type: string; amount: number; refund?: boolean }>(t: T): T => (t.refund && t.type === "income" ? { ...t, type: "expense", amount: -t.amount } : t);
+/** Sorte de catégorie d'une opération. */
+export const categoryKind = (t: { type: string; refund?: boolean }) => (t.refund && t.type === "income" ? "expense" : t.type);
+
 /** Catégorie hors dépenses et revenus ; « savings » pour l'argent mis de côté. */
 export interface NeutralLookup { (category: string, type: string): boolean | "savings" }
 
@@ -47,8 +53,11 @@ export function topMerchants(txs: ReportTx[], isNeutral: NeutralLookup, limit = 
     m.total = round2(m.total + t.amount); m.count++;
     map.set(key, m);
   }
-  return [...map.values()].sort((a, b) => b.total - a.total).slice(0, limit);
+  return [...map.values()].filter((m) => m.total > 0).sort((a, b) => b.total - a.total).slice(0, limit);
 }
+
+/** Mois où il y a des opérations. Un mois jamais importé n'est pas un mois à 0 €. */
+export const coveredMonths = (txs: { date: Day }[]) => new Set(txs.map((t) => monthOf(t.date)));
 
 export function monthlySeries(txs: ReportTx[], from: Month, to: Month, isNeutral: NeutralLookup) {
   const groups = new Map<Month, ReportTx[]>();

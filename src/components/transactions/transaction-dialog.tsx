@@ -18,7 +18,7 @@ import { offerRule } from "./learn";
 import { removeTransactions } from "./remove";
 
 type Type = "expense" | "income" | "transfer";
-export type TxDraft = Partial<Pick<TxDto, "type" | "amount" | "description" | "category" | "date" | "accountId" | "toAccountId">>;
+export type TxDraft = Partial<Pick<TxDto, "type" | "amount" | "description" | "category" | "date" | "accountId" | "toAccountId" | "refund">>;
 
 export function TransactionDialog({ open, onOpenChange, tx, draft }: { open: boolean; onOpenChange: (v: boolean) => void; tx?: TxDto | null; draft?: TxDraft | null }) {
   return open ? <Form key={tx?.id ?? "new"} onOpenChange={onOpenChange} tx={tx ?? null} draft={draft ?? null} /> : null;
@@ -35,6 +35,7 @@ function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void;
   const [amount, setAmount] = React.useState(fromNumber(init?.amount));
   const [description, setDescription] = React.useState(init?.description ?? "");
   const [picked, setPicked] = React.useState(init?.type === "transfer" ? "" : init?.category ?? "");
+  const [refund, setRefund] = React.useState(init?.refund ?? false);
   const [date, setDate] = React.useState(init?.date ?? today());
   const [account, setAccount] = React.useState(init?.accountId ?? "");
   const [to, setTo] = React.useState(init?.toAccountId ?? "");
@@ -65,11 +66,11 @@ function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void;
     if (Object.values(errors).some(Boolean)) throw new Error("Il manque une information : regardez les champs signalés.");
     if (!accountId) throw new Error("Ajoutez d’abord un compte dans la page Patrimoine.");
     const label = description.trim() || `Virement vers ${others.find((a) => a.id === target)?.name}`;
-    const body = { type, amount: value!, description: label, category: type === "transfer" ? "Virement interne" : category || "Autre", date, accountId, toAccountId: type === "transfer" ? target : null, notes: notes.trim() || null };
+    const body = { type, amount: value!, description: label, category: type === "transfer" ? "Virement interne" : category || "Autre", date, accountId, toAccountId: type === "transfer" ? target : null, refund: type === "income" && refund, notes: notes.trim() || null };
     await save(tx ? "PATCH" : "POST", tx ? `/api/transactions/${tx.id}` : "/api/transactions", body);
     try { localStorage.setItem(LAST, accountId); } catch { /* */ }
-    toast.success(tx ? "Opération modifiée" : `${{ expense: "Dépense", income: "Revenu", transfer: "Virement" }[type]} de ${m.full(value!, accounts?.find((a) => a.id === accountId)?.currency)} : c’est noté`);
-    if (tx && type !== "transfer" && body.category !== tx.category) void offerRule(tx.rawLabel ?? body.description, type, body.category);
+    toast.success(tx ? "Opération modifiée" : `${{ expense: "Dépense", income: refund ? "Remboursement" : "Revenu", transfer: "Virement" }[type]} de ${m.full(value!, accounts?.find((a) => a.id === accountId)?.currency)} : c’est noté`);
+    if (tx && type !== "transfer" && !body.refund && body.category !== tx.category) void offerRule(tx.rawLabel ?? body.description, type, body.category);
   };
 
   return (
@@ -77,13 +78,13 @@ function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void;
       onDelete={tx ? async () => { try { await removeTransactions([tx.id]); onOpenChange(false); } catch (e) { toast.error(errorMessage(e)); } } : undefined}>
       {accounts && !accounts.length && <Notice><div className="flex flex-wrap items-center justify-between gap-2"><span>Il vous faut d’abord un compte.</span><Button size="sm" variant="secondary" onClick={() => setNewAccount(true)}>Créer un compte</Button></div></Notice>}
       {newAccount && <AccountDialog account={null} onOpenChange={setNewAccount} />}
-      <Segmented label="Type d’opération" className="w-full" value={type} onChange={(t) => { setType(t); setPicked(""); }} options={[{ value: "expense", label: "Dépense" }, { value: "income", label: "Revenu" }, { value: "transfer", label: "Virement" }]} />
+      <Segmented label="Type d’opération" className="w-full" value={type} onChange={(t) => { setType(t); setPicked(""); setRefund(false); }} options={[{ value: "expense", label: "Dépense" }, { value: "income", label: "Revenu" }, { value: "transfer", label: "Virement" }]} />
       <div className="grid grid-cols-2 gap-4">
         <Field label="Montant" error={show(errors.amount)}><AmountInput autoFocus value={amount} onValue={setAmount} placeholder="0,00" className="text-lg font-semibold" /></Field>
         <Field label="Date" error={show(errors.date)}><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       </div>
       <Field label="Libellé" optional={type === "transfer"} error={show(errors.description)}><Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={type === "income" ? "Salaire de décembre" : type === "transfer" ? "Vers mon livret" : "Courses, restaurant…"} maxLength={200} /></Field>
-      {type !== "transfer" && <Field label="Catégorie"><CategoryPicker kind={type} value={category} onChange={setPicked} /></Field>}
+      {type !== "transfer" && <Field label="Catégorie" hint={type === "income" && refund ? `Vient en déduction de vos dépenses « ${category} ».` : undefined}><CategoryPicker kind={type} refund={type === "income" ? refund : undefined} value={category} onChange={(name, back) => { setPicked(name); setRefund(back); }} /></Field>}
       <div className={type === "transfer" ? "grid gap-4 sm:grid-cols-2" : ""}>
         <Field label={type === "transfer" ? "Depuis" : "Compte"}><Select value={accountId} onChange={setAccount} options={options} /></Field>
         {type === "transfer" && <Field label="Vers" error={show(errors.to)}><Select value={target} onChange={setTo} options={options.filter((o) => o.value !== accountId)} /></Field>}
