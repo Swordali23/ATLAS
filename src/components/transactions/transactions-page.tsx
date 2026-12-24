@@ -45,7 +45,7 @@ export function TransactionsPage() {
     for (const [k, v] of Object.entries(changes)) if (v) next.set(k, v); else next.delete(k);
     setSelected(new Set()); setSize(PAGE);
     router.replace(next.size ? `${path}?${next}` : path, { scroll: false });
-  }, [router, path]);
+  }, [router, path, setSelected, setSize]);
   React.useEffect(() => { const t = setTimeout(() => { if (text.trim() !== f.q) set({ q: text.trim() }); }, 250); return () => clearTimeout(t); }, [text, f.q, set]);
 
   const query = new URLSearchParams(Object.entries({ from: f.from, to: f.to, account: f.account, category: f.category, type: f.type, q: f.q, batch: f.batch, size: String(size) }).filter(([, v]) => v));

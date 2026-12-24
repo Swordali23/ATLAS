@@ -9,11 +9,13 @@ import { prisma } from "@/lib/prisma";
 const schema = z.object({
   portfolioId: f.id, type: z.enum(["buy", "sell", "dividend"]), symbol: f.text.max(30).transform((s) => s.toUpperCase()), name: f.text.max(120), assetType: z.enum(ASSET_TYPES).default("stock"),
   currency: f.currency.default("EUR"), quantity: f.positive, price: f.positive, fees: f.zeroPlus.default(0), date: f.day, notes: f.longText.nullish(), useCash: z.boolean().default(false),
+  // Titre non coté : son prix d'achat devient son prix, sans chercher de cours.
+  unlisted: z.boolean().default(false),
 });
 
 /** Achat, vente ou dividende. Un achat ou une vente met à jour la position et son prix de revient. */
 export const POST = route(async ({ body }) => {
-  const { useCash, assetType, ...op } = await body(schema);
+  const { useCash, assetType, unlisted, ...op } = await body(schema);
   return prisma.$transaction(async (tx) => {
     const portfolio = await tx.portfolio.findUnique({ where: { id: op.portfolioId } });
     if (!portfolio) throw notFound("Portefeuille");
@@ -27,7 +29,7 @@ export const POST = route(async ({ body }) => {
       realized = result.realized;
       if (!result.position) await tx.holding.delete({ where: { id: holding!.id } });
       else if (holding) await tx.holding.update({ where: { id: holding.id }, data: result.position });
-      else await tx.holding.create({ data: { portfolioId: op.portfolioId, symbol: op.symbol, name: op.name, currency: op.currency, assetType, ...result.position } });
+      else await tx.holding.create({ data: { portfolioId: op.portfolioId, symbol: op.symbol, name: op.name, currency: op.currency, assetType, ...(unlisted && { manualPrice: op.price }), ...result.position } });
     }
     if (useCash && portfolio.currency === op.currency) {
       const total = op.quantity * op.price;
