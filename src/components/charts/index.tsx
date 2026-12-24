@@ -73,7 +73,7 @@ export function Relief({ data, height = 260 }: { data: StrataPoint[]; height?: n
   const debts = data.some((d) => d.debts > 0);
   return (
     <Frame height={height} label={`Évolution du patrimoine net, de ${m.round(data[0]?.net ?? 0)} à ${m.round(data.at(-1)?.net ?? 0)}`}>
-      <ComposedChart data={rows} stackOffset="sign" margin={{ top: 12, right: 0, bottom: 0, left: 0 }}>
+      <ComposedChart data={rows} stackOffset="sign" margin={{ top: 12, right: 14, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--grid)" />
         <XAxis dataKey="month" {...axis} tickFormatter={(v: string) => (v.endsWith("-01") ? v.slice(0, 4) : formatMonthShort(v))} interval={every(rows.length)} />
         <YAxis {...axis} width={62} tickFormatter={m.compact} {...scale(data.flatMap((d) => [Math.max(0, d.cash) + d.investments + d.realEstate, d.net, -d.debts]))} />

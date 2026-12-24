@@ -105,6 +105,8 @@
 }
 
 @layer base {
+  /* Un contenu long ne doit jamais élargir une grille au-delà de l'écran. */
+  .grid > * { min-width: 0; }
   * { border-color: var(--line); }
   html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
   body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 0.9375rem; line-height: 1.5; -webkit-font-smoothing: antialiased; }

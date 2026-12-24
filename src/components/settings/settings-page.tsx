@@ -28,7 +28,7 @@ function Appearance() {
   const { hidden, toggle } = usePrivacy();
   return (
     <Card className="p-5"><h2 className="text-lg font-semibold">Affichage</h2>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><span className="font-medium">Thème</span>{mounted ? <Segmented label="Thème" value={theme ?? "system"} onChange={setTheme} options={[{ value: "system", label: <span className="flex items-center gap-2"><Monitor className="size-4" />Automatique</span> }, { value: "light", label: <span className="flex items-center gap-2"><Sun className="size-4" />Clair</span> }, { value: "dark", label: <span className="flex items-center gap-2"><Moon className="size-4" />Sombre</span> }]} /> : <Skeleton className="h-11 w-72" />}</div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><span className="font-medium">Thème</span>{mounted ? <Segmented label="Thème" value={theme ?? "system"} onChange={setTheme} options={[{ value: "system", label: <span className="flex items-center gap-2"><Monitor className="hidden size-4 sm:block" />Automatique</span> }, { value: "light", label: <span className="flex items-center gap-2"><Sun className="hidden size-4 sm:block" />Clair</span> }, { value: "dark", label: <span className="flex items-center gap-2"><Moon className="hidden size-4 sm:block" />Sombre</span> }]} /> : <Skeleton className="h-11 w-72" />}</div>
       <div className="mt-4"><SwitchRow label="Masquer les montants" hint="Pratique quand quelqu’un regarde votre écran." checked={hidden} onChange={toggle} /></div></Card>
   );
 }
