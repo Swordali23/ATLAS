@@ -20,6 +20,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Objectifs, simulateurs (immobilier, épargne, retraite), recherche `Ctrl K`
 - Sauvegarde, restauration (ancienne version comprise), retour à une copie automatique, reprise de la base d'un autre dossier Atlas, export CSV
 - Téléphone (mise en page), thème sombre, montants masqués
+- Message clair quand Atlas est arrêté, et reprise de la page dès qu'il est relancé
 - Quatre relectures (calculs, interface) : 49 défauts corrigés, chaque règle de calcul couverte par un test
 
 ## Limites connues
