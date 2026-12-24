@@ -5,17 +5,21 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 ## Fait
 
 - Socle : Next.js 16, React 19, Prisma 6, aucune vulnérabilité connue au dernier `npm audit`
-- Import CSV et Excel de n'importe quelle banque, colonnes à la main en secours, doublons, solde, annulation
+- Import CSV et Excel de n'importe quelle banque (15 formats testés, dépenses en positif remises à l'endroit), colonnes à la main en secours, doublons, solde, annulation
 - Catégories libres, classement automatique qui apprend, budgets par catégorie avec report
 - Bilan d'un mois ou d'une période, abonnements repérés, échéances
 - « À vérifier » et « Où économiser » sur le Bilan, sans IA (`src/lib/checks.ts`) : paiement en double, montant inhabituel, abonnement qui augmente, catégorie au-dessus de sa moyenne, frais bancaires, abonnements semblables, petits achats. « C'est normal » écarte un point. Rappel sur l'Accueil.
 - Résumé des dépenses à copier dans Claude (avec ou sans les montants)
 - Patrimoine : comptes, immobilier, crédits, rapport PDF
 - Investissements : cours, opérations, dividendes, alertes, analyse, assurance vie, résumé à copier dans Claude (avec ou sans les montants)
+- Opérations : évolution mois par mois d'une catégorie ou d'un commerçant, liste qui se prolonge en défilant (essayée avec 10 000 opérations)
+- Solde prévu à 30 jours par compte courant, d'après les échéances suivies, avec alerte de découvert ; une échéance passée depuis le dernier relevé est comptée
+- Suppression d'opérations annulable pendant dix secondes
+- Courbe du patrimoine net sur l'Accueil, courbe de la valeur des placements
 - Objectifs, simulateurs (immobilier, épargne, retraite), recherche `Ctrl K`
-- Sauvegarde, restauration (ancienne version comprise), export CSV
+- Sauvegarde, restauration (ancienne version comprise), retour à une copie automatique, reprise de la base d'un autre dossier Atlas, export CSV
 - Téléphone (mise en page), thème sombre, montants masqués
-- Deux relectures complètes (calculs, interface) : 33 défauts corrigés, chaque règle de calcul couverte par un test
+- Trois relectures complètes (calculs, interface) : 42 défauts corrigés, chaque règle de calcul couverte par un test
 
 ## Limites connues
 

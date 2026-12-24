@@ -11,6 +11,7 @@ const MONTHS = "jan(?:v|vier)?|fev(?:r|rier)?|mars?|avr(?:il)?|mai|juin|juil(?:l
 
 // Préfixes techniques des banques, du plus long au plus court.
 const PREFIXES = [
+  /^(?:card transaction of [\d.,]+ [a-z]{3} issued by|sent money to|received money from)\b/i, // Wise
   /^(?:paiement|achat|facture|operation|retrait|avoir|annulation)?\s*(?:par\s+)?(?:carte|cb|c\.b\.)(?:\s+bancaire)?(?:\s+(?:n°?|no)?\s*[x*\d]{4,})?(?:\s+(?:du|le)(?=\s+\d))?\b/i,
   /^(?:prlv|prelevement|prélèvement|prelvt)(?:\s+(?:sepa|europeen|européen|recu|reçu|emis|émis|recurrent|core))*(?:\s+(?:de|en faveur de))?\b/i,
   /^(?:virement|vir|virt)(?:\s+(?:sepa|inst|instantane|instantané|permanent|perm|recu|reçu|emis|émis|web|europeen|européen|externe|en faveur de|en votre faveur|de|pour|vers))*\b/i,
@@ -24,7 +25,7 @@ export function cleanLabel(raw: string, date?: Day): string {
   if (!s) return raw;
 
   // Date d'achat collée, sans séparateur : « CARREFOUR 0211 » pour une opération du 3/11.
-  if (date) for (let i = 0; i <= 8; i++) { const [y, m, d] = addDays(date, -i).split("-"); s = s.replace(new RegExp(`(?<=\\s)${d}${m}(?:${y}|${y.slice(2)})?(?=\\s|$)`), " "); }
+  if (date) for (let i = 0; i <= 8; i++) { const [y, m, d] = addDays(date, -i).split("-"); s = s.replace(new RegExp(`(?<=\\s)(?:(?:du|le)\\s+)?${d}${m}(?:${y}|${y.slice(2)})?(?=\\s|$)`, "i"), " "); }
 
   // Virements structurés : /DE LE NOM /MOTIF LE MOTIF /REF …
   const structured = s.match(/\/(?:de|ben|nom)\s+(.+?)(?=\s*\/|$)/i);

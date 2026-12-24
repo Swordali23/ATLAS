@@ -19,7 +19,7 @@ function fail(message) {
 function run(label, command, args) {
   console.log(`  ${label}`);
   // Le détail technique ne s'affiche qu'en cas d'échec.
-  const r = spawnSync(command, args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { ...process.env, PRISMA_HIDE_UPDATE_MESSAGE: "1", NEXT_TELEMETRY_DISABLED: "1" }, shell: process.platform === "win32" && command === "npm" });
+  const r = spawnSync(command, args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { ...process.env, PRISMA_HIDE_UPDATE_MESSAGE: "1", CHECKPOINT_DISABLE: "1", NEXT_TELEMETRY_DISABLED: "1" }, shell: process.platform === "win32" && command === "npm" });
   if (r.status !== 0) console.error(r.stdout ?? "", r.stderr ?? "", r.error ?? "");
   if (r.status !== 0) fail(`« ${label} » a échoué. Le détail est affiché juste au-dessus.`);
 }

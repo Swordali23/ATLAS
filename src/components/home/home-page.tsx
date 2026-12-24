@@ -1,15 +1,17 @@
 "use client";
 
-import { ArrowRight, BellRing, Check, CircleAlert, CloudOff, FileUp, ScanSearch, SlidersHorizontal, Tag, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowRight, BellRing, Check, CircleAlert, CloudOff, DatabaseBackup, FileUp, ScanSearch, SlidersHorizontal, Tag, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { useCategories } from "@/components/category-picker";
-import { ChartTable, debtLegend, Legend, Relief, STRATA } from "@/components/charts";
+import { ChartTable, NetCurve, STRATA } from "@/components/charts";
 import { IconTile } from "@/components/icon";
 import { Page } from "@/components/layout/page";
 import { useTxEditor } from "@/components/layout/shell";
 import { Money, useMoney } from "@/components/privacy";
+import { ForecastList, overdraft, useForecasts } from "@/components/recurring/forecast";
 import { dueLabel, type RecurringData } from "@/components/recurring/recurring-page";
+import { RestoreButton } from "@/components/settings/restore";
 import { TransactionRow } from "@/components/transactions/transaction-row";
 import { Card, CardHeader, ErrorState, Meter, Segmented, Skeleton } from "@/components/ui/basics";
 import { Button } from "@/components/ui/button";
@@ -36,7 +38,7 @@ export function HomePage() {
   if (!net || !recent) return <Page title="Accueil"><Skeleton className="h-96 rounded-2xl" /><div className="grid gap-5 lg:grid-cols-2"><Skeleton className="h-64 rounded-2xl" /><Skeleton className="h-64 rounded-2xl" /></div></Page>;
   if (net.empty && !recent.total) return <Welcome />;
   return (
-    <Page title="Accueil" wide>
+    <Page title="Accueil">
       <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
         <NetWorthCard net={net} />
         <div className="flex flex-col gap-5"><MonthCard budget={budget} /><Todo budget={budget} recent={recent} net={net} /></div>
@@ -57,7 +59,6 @@ function NetWorthCard({ net }: { net: NetWorthDto }) {
   const previous = net.history.at(-2);
   const change = previous ? net.net - previous.net : 0;
   const present = STRATA.filter((s) => data.some((d) => d[s.key] !== 0));
-  const legend = [...present.map((s) => ({ name: s.name, color: s.color })), ...(net.debts ? debtLegend : [])];
   return (
     <Card className="flex flex-col">
       <div className="flex flex-wrap items-start justify-between gap-4 px-5 pt-5 sm:px-7 sm:pt-6">
@@ -65,7 +66,7 @@ function NetWorthCard({ net }: { net: NetWorthDto }) {
           {previous && Math.abs(change) >= 1 && <p className="mt-1 text-muted"><Money value={change} sign tone round className="font-semibold" />{previous.net > 0 && ` (${formatPercent(change / previous.net, { sign: true })})`} depuis fin {formatMonthName(previous.month)}</p>}</div>
         {net.history.length > 12 && <Segmented size="sm" label="Durée" value={span} onChange={setSpan} options={[{ value: "12", label: "1 an" }, { value: "36", label: "3 ans" }]} />}
       </div>
-      {data.length > 1 ? <><div className="mt-4 flex-1 px-3 sm:px-5"><Relief data={data} height={280} /></div><div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-2 pt-3 sm:px-7">{legend.length > 1 && <Legend items={legend} />}</div><ChartTable caption="Patrimoine par mois" head={["Mois", ...present.map((x) => x.name), ...(net.debts ? ["Crédits"] : []), "Net"]} rows={[...data].reverse().map((d) => [formatMonth(d.month), ...present.map((s) => m.round(d[s.key])), ...(net.debts ? [m.round(-d.debts)] : []), m.round(d.net)])} /></>
+      {data.length > 1 ? <><div className="mt-4 flex-1 px-3 sm:px-5"><NetCurve data={data} height={290} /></div><ChartTable className="pt-3 sm:px-7" caption="Patrimoine par mois" head={["Mois", ...present.map((x) => x.name), ...(net.debts ? ["Crédits"] : []), "Net"]} rows={[...data].reverse().map((d) => [formatMonth(d.month), ...present.map((s) => m.round(d[s.key])), ...(net.debts ? [m.round(-d.debts)] : []), m.round(d.net)])} /></>
         : <p className="px-5 pb-6 pt-4 text-muted sm:px-7">Votre courbe se dessinera au fil des mois, ou dès que vous importez un relevé plus ancien.</p>}
     </Card>
   );
@@ -87,6 +88,7 @@ function MonthCard({ budget: b }: { budget: BudgetDto | undefined }) {
 function Todo({ budget, recent, net }: { budget: BudgetDto | undefined; recent: Recent; net: NetWorthDto }) {
   const { data: badges } = useApi<{ alerts: number; unsorted: number }>("/api/badges");
   const { data: imports } = useApi<{ periodEnd: string }[]>("/api/imports");
+  const forecasts = useForecasts();
   const month = currentMonth();
   const { data: report } = useApi<ReportDto>(`/api/report?from=${monthStart(month)}&to=${monthEnd(month)}`);
   const odd = report?.checks.filter((c) => c.group === "verify").length ?? 0;
@@ -94,9 +96,11 @@ function Todo({ budget, recent, net }: { budget: BudgetDto | undefined; recent: 
   if (net.missingRates.length) items.push({ icon: CloudOff, text: `Taux de change inconnu pour ${net.missingRates.join(", ")} : ces montants sont comptés un pour un`, href: "/patrimoine" });
   if (net.offline) items.push({ icon: CloudOff, text: "Cours indisponibles : derniers prix connus utilisés", href: "/investissements" });
   if (badges?.alerts) items.push({ icon: BellRing, text: `${plural(badges.alerts, "alerte de prix atteinte", "alertes de prix atteintes")}`, href: "/investissements", tone: "warn" });
-  for (const c of budget?.items.filter((x) => x.state === "over" && !x.isNeutral && x.budget > 0).slice(0, 2) ?? []) items.push({ icon: CircleAlert, text: `Budget ${c.name} dépassé`, href: "/budget", tone: "warn" });
+  const over = budget?.items.filter((x) => x.state === "over" && !x.isNeutral && x.budget > 0) ?? [];
+  if (over.length) items.push({ icon: CircleAlert, text: over.length > 2 ? `${over.length} budgets dépassés` : over.length === 2 ? `Budgets ${over[0].name} et ${over[1].name} dépassés` : `Budget ${over[0].name} dépassé`, href: "/budget", tone: "warn" });
   if (odd) items.push({ icon: ScanSearch, text: `${plural(odd, "point", "points")} à vérifier dans vos dépenses`, href: "/bilan", tone: "warn" });
   if (badges?.unsorted) items.push({ icon: Tag, text: plural(badges.unsorted, "opération à classer", "opérations à classer"), href: "/transactions?categorie=Autre" });
+  for (const f of forecasts) if (f.low < 0 && f.account.balance >= 0) items.unshift({ icon: CircleAlert, text: `${f.account.name} : ${overdraft(f.lowDate).toLowerCase()}`, href: "/recurrents", tone: "warn" });
   const last = imports?.length ? imports.map((i) => i.periodEnd).sort().at(-1)! : null;
   if (last && daysBetween(last, today()) > 31) items.push({ icon: FileUp, text: `Dernier relevé importé il y a ${daysBetween(last, today())} jours`, href: "/import" });
   if (!recent.total) items.push({ icon: FileUp, text: "Importer un premier relevé", href: "/import" });
@@ -116,6 +120,7 @@ function Upcoming() {
     <Card className="pb-3"><CardHeader title="Prochaines échéances"><Button asChild variant="link" size="inline"><Link href="/recurrents">Tout voir<ArrowRight /></Link></Button></CardHeader>
       {error && !data ? <ErrorState error={error} retry={() => mutate()} /> : !data ? <Skeleton className="mx-5 mt-4 h-24" /> : soon.length ? <ul className="px-2 pt-2">{soon.map((i) => { const c = find(i.category ?? "Autre", i.type); return <li key={i.id} className="flex items-center gap-3 px-3 py-2"><IconTile icon={c?.icon ?? "repeat"} color={c?.color ?? "gray"} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{i.description}</span><span className="text-sm text-muted">{dueLabel(i.nextDue)}</span></span><Money value={i.type === "income" ? i.amount : -i.amount} sign currency={i.account.currency} className={cn("font-semibold", i.type === "income" && "text-good")} /></li>; })}</ul>
         : <p className="px-5 py-4 text-muted">{data?.detected.length ? <>{plural(data.detected.length, "abonnement repéré", "abonnements repérés")} dans vos opérations. <Link href="/recurrents" className="text-primary underline underline-offset-4">Les vérifier</Link></> : "Rien de prévu dans les 30 prochains jours."}</p>}
+      <ForecastList compact />
     </Card>
   );
 }
@@ -131,7 +136,8 @@ function Welcome() {
   return (
     <Page title="Bienvenue dans Atlas" intro="Vos dépenses, votre budget et vos placements au même endroit. Tout reste sur cet ordinateur.">
       <Card className="divide-y divide-line">{steps.map((s) => <div key={s.title} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-5 sm:p-6"><span className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary"><s.icon className="size-6" /></span><div className="min-w-56 flex-1"><h2 className="text-lg font-semibold">{s.title}</h2><p className="text-muted">{s.text}</p></div>{s.action}</div>)}</Card>
-      <p className="text-sm text-muted">Vous retrouvez une sauvegarde ? <Link href="/reglages" className="text-primary underline underline-offset-4">Restaurez-la dans les réglages</Link>. Vous pouvez aussi <button type="button" onClick={() => create()} className="text-primary underline underline-offset-4">saisir une opération à la main</button> une fois un compte créé.</p>
+      <Card className="flex flex-wrap items-center gap-x-5 gap-y-3 p-5"><div className="min-w-56 flex-1"><h2 className="font-semibold">Vous aviez déjà Atlas ?</h2><p className="text-sm text-muted">Choisissez votre sauvegarde (.json), ou le fichier « dev.db » du dossier « prisma » de l’ancien Atlas.</p></div><RestoreButton empty><DatabaseBackup />Reprendre mes données</RestoreButton></Card>
+      <p className="text-sm text-muted">Vous pouvez aussi <button type="button" onClick={() => create()} className="text-primary underline underline-offset-4">saisir une opération à la main</button> une fois un compte créé.</p>
       {account && <AccountDialog onOpenChange={setAccount} account={null} />}
     </Page>
   );

@@ -12,10 +12,10 @@ import { ColorRow, CURRENCIES } from "@/components/wealth/account-dialog";
 import { save, useApi } from "@/lib/client";
 import { today } from "@/lib/dates";
 import { formatPrice } from "@/lib/money";
+import { PORTFOLIO_LABELS } from "@/lib/portfolios";
 import type { HoldingDto, PortfolioDto } from "@/lib/server/wealth";
 import { ASSET_LABELS, SymbolSearch } from "./symbol-search";
 
-export const PORTFOLIO_LABELS: Record<string, string> = { PEA: "PEA", CTO: "Compte-titres", CRYPTO: "Crypto", ASSURANCE_VIE: "Assurance vie", PER: "Épargne retraite (PER)", EPARGNE: "Épargne salariale ou autre", OTHER: "Autre" };
 type Form = Record<string, string>;
 const useForm = (init: () => Form) => React.useReducer((a: Form, b: Form) => ({ ...a, ...b }), null, init);
 const zeroPlus = (s: string, what: string) => { if (!s.trim()) return 0; const n = toNumber(s); if (n === null || n < 0) throw new Error(`${what} : ce nombre n’est pas lisible.`); return n; };

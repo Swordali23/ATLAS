@@ -126,7 +126,7 @@ function DropZone({ onFiles, busy, error }: { onFiles: (f: FileList) => void; bu
         <Button size="lg" className="mt-6" pending={busy} onClick={() => input.current?.click()}><FileUp />Choisir un fichier</Button>
         <input ref={input} type="file" multiple accept=".csv,.tsv,.txt,.xlsx,.xls" className="hidden" aria-label="Fichier de relevé" onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
         {error && <Notice tone="bad" icon={CircleAlert} className="mt-5 max-w-lg text-left"><span role="alert">{error}</span></Notice>}
-        <p className="mt-6 flex items-center gap-2 text-sm text-muted"><Lock className="size-4" />Le fichier est lu sur votre ordinateur et n’est envoyé nulle part.</p>
+        <p className="mt-6 flex items-center gap-2 text-sm text-muted"><Lock className="size-4 shrink-0" />Le fichier est lu sur votre ordinateur et n’est envoyé nulle part.</p>
       </div>
     </Card>
   );

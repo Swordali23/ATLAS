@@ -18,8 +18,11 @@ export const GET = route(async () => {
   const known = new Set(items.map((i) => `${i.type}:${merchantKey(i.description)}`));
   const detected = detectRecurring(txs.map((t) => ({ ...t, date: toDay(t.date) })), today())
     .filter((d) => !hidden.has(d.key) && !known.has(d.key) && isNeutral(d.category, d.type) !== true);
+  // Dernier paiement retrouvé dans les opérations, pour ne pas compter deux fois une échéance déjà passée.
+  const seen = new Map<string, string>();
+  for (const t of txs) { const k = `${t.accountId}|${t.type}|${merchantKey(t.description)}`, d = toDay(t.date); if (d > (seen.get(k) ?? "")) seen.set(k, d); }
   return {
-    items: items.map((i) => ({ ...i, type: i.type as "income" | "expense", frequency: i.frequency as Frequency, startDate: toDay(i.startDate), nextDue: toDay(i.nextDue), lastApplied: i.lastApplied ? toDay(i.lastApplied) : null })),
+    items: items.map((i) => ({ ...i, lastSeen: seen.get(`${i.accountId}|${i.type}|${merchantKey(i.description)}`) ?? null, type: i.type as "income" | "expense", frequency: i.frequency as Frequency, startDate: toDay(i.startDate), nextDue: toDay(i.nextDue), lastApplied: i.lastApplied ? toDay(i.lastApplied) : null })),
     detected,
   };
 });

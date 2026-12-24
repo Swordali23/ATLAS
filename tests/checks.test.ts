@@ -37,6 +37,15 @@ describe("paiement en double", () => {
   });
 });
 
+it("une cantine quotidienne n'est pas un double, sauf deux fois le même jour", () => {
+  const days = Array.from({ length: 150 }, (_, i) => new Date(Date.UTC(2026, 5, 1 + i))).filter((d) => d.getUTCDay() % 6).map((d) => d.toISOString().slice(0, 10));
+  const lunch = days.map((d) => tx(d, "Cantine Exemple", 12)), over = { from: "2026-10-01", to: "2026-10-31" };
+  expect(kinds(lunch, over)).not.toContain("double");
+  const twice = run([...lunch, tx("2026-10-15", "Cantine Exemple", 12)], over).list.filter((c) => c.id.startsWith("double"));
+  expect(twice.map((c) => c.title)).toEqual(["Cantine Exemple : deux fois le même montant"]);
+  expect(twice[0].id.length).toBeLessThan(200);
+});
+
 describe("montant inhabituel", () => {
   const usual = months.slice(0, 6).map((m, i) => tx(`${m}-05`, "Energie Exemple", 70 + i, "Logement"));
   it("compare au montant habituel du commerçant", () => {
@@ -60,6 +69,15 @@ describe("prélèvements réguliers", () => {
     expect(c.amounts).toEqual([13.49, 15.99, 30]);
     expect(c.text).toContain("depuis le 6 nov.");
   });
+  it("ne prend pas pour une hausse la fin d'un mois offert ni une facture qui varie", () => {
+    const at = (list: number[], name = "Forfait Exemple") => kinds(list.map((a, i) => tx(`${months[i]}-06`, name, a, "Abonnements")));
+    expect(at([19.99, 19.99, 19.99, 19.99, 19.99, 9.99, 19.99])).not.toContain("raise");
+    expect(at([70, 71.2, 70.4, 71, 70.2, 70.8, 72])).not.toContain("raise");
+  });
+  it("date une hausse même si le libellé a un peu changé", () => {
+    const list = months.map((m, i) => tx(`${m}-06`, i < 4 ? "Netflix Exemple" : "Netflixx Exemple", i < 2 ? 13.49 : 15.99, "Abonnements"));
+    expect(kinds(list)).not.toContain("raise"); // augmenté en juillet : trop ancien
+  });
   it("oublie une hausse ancienne et une baisse", () => {
     expect(kinds([...each("06", "Netflix", 13.49, "Abonnements").slice(0, 2), ...each("06", "Netflix", 15.99, "Abonnements").slice(2)])).not.toContain("raise");
     expect(kinds([...each("06", "Netflix", 15.99, "Abonnements").slice(0, 6), tx("2026-11-06", "Netflix", 13.49, "Abonnements")])).not.toContain("raise");
@@ -82,6 +100,19 @@ describe("catégorie, frais et petits achats", () => {
     expect(c.amounts).toEqual([330, 200]);
     expect(kinds([...base, tx("2026-11-03", "Traiteur Exemple", 240)])).not.toContain("spike");
     expect(kinds([...base.slice(-4), tx("2026-11-03", "Traiteur Exemple", 330)])).not.toContain("spike");
+  });
+  it("ne compte pas un mois jamais importé comme un mois à zéro", () => {
+    const base = ["2026-05", "2026-10"].map((m) => tx(`${m}-03`, `Marche ${m}`, 200));
+    const r = run([...base, tx("2026-11-03", "Marche novembre", 320)]);
+    expect(r.months).toBe(2);
+    expect(r.list.map((c) => c.id.split(":")[0])).not.toContain("spike");
+    expect(run([tx("2026-11-03", "Marche novembre", 320)]).months).toBe(0);
+  });
+  it("période en cours : compare aux mois écoulés, pas à l'année entière", () => {
+    const base = ["2025-07", "2025-08", "2025-09", "2025-10", "2025-11", "2025-12"].map((m) => tx(`${m}-03`, `Table ${m}`, 200, "Restaurants"));
+    const now = ["2026-01-10", "2026-02-10", "2026-03-10"].map((d) => tx(d, `Table ${d}`, 700, "Restaurants"));
+    const c = run([...base, ...now], { from: "2026-01-01", to: "2026-12-31", today: "2026-03-15" }).list.find((x) => x.id.startsWith("spike"))!;
+    expect(c.amounts).toEqual([2100, 600]);
   });
   it("met la moyenne à la durée de la période", () => {
     const base = months.slice(0, 4).map((m) => tx(`${m}-03`, `Marche ${m}`, 200));

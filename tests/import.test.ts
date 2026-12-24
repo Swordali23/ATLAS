@@ -71,6 +71,28 @@ CARD_PAYMENT,Current,2026-11-30 10:12:01,,Zara,-49.95,0.00,EUR,REVERTED,`);
     expect(brief(`30/11/2026;-12,00;Carte;;CB AMAZON 28/11/26;;\n29/11/2026;1500,00;Virement;;VIR ACME SALAIRE;;`)).toEqual([
       ["2026-11-30", "CB AMAZON 28/11/26", -12], ["2026-11-29", "VIR ACME SALAIRE", 1500]]);
   });
+  it("Crédit Mutuel / CIC : débit déjà négatif", () => {
+    expect(brief(`Date;Date de valeur;Débit;Crédit;Libellé;Solde
+30/11/2026;30/11/2026;-45,10;;PAIEMENT CB 2811 PARIS MONOPRIX CARTE 1234;1204,90
+28/11/2026;28/11/2026;;2450,00;VIR ACME SAS SALAIRE;1250,00`).map((r) => r[2])).toEqual([-45.1, 2450]);
+  });
+  it("American Express : dépenses en positif, remises à l’endroit", () => {
+    const s = read(`Date,Description,Montant,Informations détaillées
+30/11/2026,MONOPRIX PARIS,"12,50",
+28/11/2026,PRELEVEMENT AUTOMATIQUE ENREGISTRE-MERCI,"-340,00",
+27/11/2026,SNCF CONNECT,"45,00",
+26/11/2026,UBER EATS,"22,00",`);
+    expect(s.rows.map((r) => r.amount)).toEqual([-12.5, 340, -45, -22]);
+    expect(s.mapping?.invert).toBe(true);
+  });
+  it("ne renverse pas un relevé de remboursements trop court", () => {
+    expect(brief(`Date;Libellé;Montant\n30/11/2026;MONOPRIX;12,50\n29/11/2026;SNCF;30,00`).map((r) => r[2])).toEqual([12.5, 30]);
+  });
+  it("PayPal : montant net, type repris quand le nom manque", () => {
+    expect(brief(`"Date","Heure","Fuseau horaire","Nom","Type","État","Devise","Avant commission","Commission","Net","Solde"
+"30/11/2026","10:11:12","CET","Boutique Exemple","Paiement Express Checkout","Terminé","EUR","-25,00","0,00","-25,00","0,00"
+"30/11/2026","10:11:12","CET","","Virement bancaire","Terminé","EUR","25,00","0,00","25,00","25,00"`)).toEqual([["2026-11-30", "Boutique Exemple", -25], ["2026-11-30", "Virement bancaire", 25]]);
+  });
   it("sens de l’opération dans une colonne", () => {
     expect(brief(`Date;Description;Montant;Sens\n30/11/2026;Loyer;800,00;Débit\n30/11/2026;Paie;2000,00;Crédit`)).toEqual([["2026-11-30", "Loyer", -800], ["2026-11-30", "Paie", 2000]]);
   });
@@ -145,6 +167,11 @@ describe("solde annoncé hors du tableau", () => {
 });
 
 describe("libellés avec date collée", () => {
+  it("retire « du » avec la date (BNP Paribas)", () => {
+    expect(cleanLabel("FACTURE CARTE DU 281126 FNAC PARIS", "2026-11-30")).toBe("Fnac Paris");
+    expect(cleanLabel("CARTE BISTROT DU 14 PARIS", "2026-11-30")).toContain("Du 14");
+    expect(cleanLabel("Card transaction of 12.50 EUR issued by Monoprix PARIS")).toBe("Monoprix PARIS");
+  });
   it("retire la date d'achat, pas le nom", () => {
     expect(cleanLabel("CB CARREFOUR CITY 0211 PARIS", "2026-11-03")).toBe("Carrefour City Paris");
     expect(cleanLabel("CB CARREFOUR CITY 0211 PARIS", "2026-07-03")).toBe("Carrefour City 0211 Paris");

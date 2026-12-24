@@ -1,11 +1,11 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { isValidDay, toDate } from "@/lib/dates";
+import { addMonths, currentMonth, isValidDay, monthOf, toDate, toDay } from "@/lib/dates";
 import { parseAmount, round2 } from "@/lib/money";
 import { ApiError, f, route } from "@/lib/server/api";
 import { checkEntry, moveBalances } from "@/lib/server/ledger";
 import { euroConverter, neutralLookup, serializeTx, TX_INCLUDE } from "@/lib/server/queries";
-import { totals } from "@/lib/report";
+import { totals, trend } from "@/lib/report";
 import { normalize } from "@/lib/text";
 import { prisma } from "@/lib/prisma";
 
@@ -13,8 +13,10 @@ export const GET = route(async ({ query }) => {
   const get = (k: string) => query.get(k) || undefined;
   const from = get("from"), to = get("to");
   if ((from && !isValidDay(from)) || (to && !isValidDay(to))) throw new ApiError("Période invalide.");
+  // Une catégorie ou un commerçant : on montre aussi les autres mois.
+  const focus = !!(get("category") || get("q")) && !get("batch") && get("type") !== "transfer";
   const where: Prisma.TransactionWhereInput = {
-    ...(from || to ? { date: { ...(from && { gte: toDate(from) }), ...(to && { lte: toDate(to) }) } } : {}),
+    ...(!focus && (from || to) ? { date: { ...(from && { gte: toDate(from) }), ...(to && { lte: toDate(to) }) } } : {}),
     ...(get("category") && { category: get("category") }),
     ...(get("type") && { type: get("type") }),
     ...(get("batch") && { importBatchId: get("batch") }),
@@ -31,11 +33,19 @@ export const GET = route(async ({ query }) => {
       return (words.length > 0 && words.every((w) => hay.includes(w))) || (amount !== null && Math.abs(t.amount - Math.abs(amount)) < 0.005);
     });
   }
-  const page = Math.max(0, Number(get("page")) || 0);
-  const size = Math.min(500, Math.max(1, Number(get("size")) || 100));
-  const list = all.map(serializeTx);
   const euros = await euroConverter();
-  return { items: list.slice(page * size, (page + 1) * size), total: list.length, totals: totals(list.map((t) => ({ ...t, amount: euros(t.amount, t.account.currency) })), await neutralLookup()), hasMore: (page + 1) * size < list.length };
+  let evolution = null;
+  if (focus) {
+    // Les douze derniers mois ne bougent pas quand on en choisit un ; plus loin, la fenêtre suit.
+    const now = currentMonth(), end = to && monthOf(to) < addMonths(now, -11) ? addMonths(monthOf(to), 6) : now;
+    const days = await prisma.transaction.findMany({ where: get("account") ? { accountId: get("account") } : {}, distinct: ["date"], select: { date: true } });
+    evolution = trend(all.map((t) => ({ date: toDay(t.date), type: t.type, amount: euros(t.amount, t.account.currency) })), end, now, get("type"), new Set(days.map((d) => monthOf(toDay(d.date)))));
+  }
+  if (focus && (from || to)) all = all.filter((t) => { const d = toDay(t.date); return (!from || d >= from) && (!to || d <= to); });
+  const page = Math.max(0, Number(get("page")) || 0);
+  const size = Math.min(2000, Math.max(1, Number(get("size")) || 100));
+  const list = all.map(serializeTx);
+  return { trend: evolution, items: list.slice(page * size, (page + 1) * size), total: list.length, totals: totals(list.map((t) => ({ ...t, amount: euros(t.amount, t.account.currency) })), await neutralLookup()), hasMore: (page + 1) * size < list.length };
 });
 
 const schema = z.object({
@@ -68,7 +78,8 @@ export const DELETE = route(async ({ body }) => {
   return prisma.$transaction(async (tx) => {
     const txs = await tx.transaction.findMany({ where: { id: { in: list } } });
     await moveBalances(tx, txs, -1);
-    const r = await tx.transaction.deleteMany({ where: { id: { in: txs.map((t) => t.id) } } });
-    return { deleted: r.count };
+    await tx.transaction.deleteMany({ where: { id: { in: txs.map((t) => t.id) } } });
+    // Renvoyées telles quelles : l'écran peut les remettre avec `restore`.
+    return { removed: txs.map((t) => ({ ...t, date: toDay(t.date) })) };
   });
 });

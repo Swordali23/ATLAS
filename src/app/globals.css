@@ -112,10 +112,17 @@
   .grid > * { min-width: 0; }
   * { border-color: var(--line); }
   html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+  /* Fenêtre ouverte : le voile couvre toute la largeur, Radix compense la barre de défilement. */
+  html:has(body[data-scroll-locked]) { scrollbar-gutter: auto; }
   body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 0.9375rem; line-height: 1.5; -webkit-font-smoothing: antialiased; }
   h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
   button:not(:disabled), [role="button"], label[for], summary { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  /* Même chevron pour tout ce qui se déplie. */
+  summary { display: flex; align-items: center; gap: 0.5rem; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: ""; flex: none; width: 0.4rem; height: 0.4rem; margin: 0 0.15rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform 160ms ease-out; }
+  details[open] > summary::before { transform: rotate(45deg); }
   ::selection { background: var(--primary-soft); }
   input[type="number"]::-webkit-inner-spin-button { appearance: none; }
   input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.55; cursor: pointer; }

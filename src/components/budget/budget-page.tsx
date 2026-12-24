@@ -35,7 +35,7 @@ export function BudgetPage() {
 
   const withBudget = data?.items.filter((c) => (c.budget > 0 || c.carry !== 0) && !c.isNeutral) ?? [];
   const without = data?.items.filter((c) => c.budget === 0 && c.carry === 0 && !c.isNeutral) ?? [];
-  const aside = data?.items.filter((c) => c.isNeutral && (c.slug === "Épargne" || c.budget > 0)) ?? [];
+  const aside = data?.items.filter((c) => c.isNeutral && (c.budget > 0 || (c.slug === "Épargne" && (data.allocated > 0 || data.expense > 0 || data.hasHistory)))) ?? [];
   const used = without.filter((c) => c.spent > 0).sort((a, b) => b.spent - a.spent);
   const idle = without.filter((c) => c.spent === 0);
 

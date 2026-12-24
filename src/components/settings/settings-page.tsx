@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, DatabaseBackup, Download, FileSpreadsheet, Monitor, Moon, Plus, Search, Sun, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, DatabaseBackup, Download, FileSpreadsheet, History, Monitor, Moon, Plus, Search, Sun, Trash2, Upload } from "lucide-react";
 import { useTheme } from "next-themes";
 import * as React from "react";
 import { toast } from "sonner";
@@ -11,11 +11,12 @@ import { Page } from "@/components/layout/page";
 import { usePrivacy } from "@/components/privacy";
 import { Badge, Card, CardHeader, Segmented, Skeleton, SwitchRow } from "@/components/ui/basics";
 import { Button } from "@/components/ui/button";
-import { FormDialog, useConfirm } from "@/components/ui/dialog";
+import { FormDialog } from "@/components/ui/dialog";
 import { Field, Input } from "@/components/ui/fields";
 import { errorMessage, save, useApi } from "@/lib/client";
 import { normalize, plural } from "@/lib/text";
 import type { CategoryDto } from "@/lib/server/queries";
+import { CopiesDialog, RestoreButton } from "./restore";
 
 const noop = () => () => {};
 export function SettingsPage() {
@@ -50,8 +51,8 @@ function Categories() {
     <Card id="categories" className="scroll-mt-20 pb-3"><CardHeader title="Catégories" hint="Renommer une catégorie met à jour toutes ses opérations."><Button size="sm" onClick={() => setDialog({ category: null })}><Plus />Nouvelle catégorie</Button></CardHeader>
       <div className="px-5 pt-3"><Segmented size="sm" label="Type de catégorie" value={kind} onChange={setKind} options={[{ value: "expense", label: "Dépenses" }, { value: "income", label: "Revenus" }]} /></div>
       {!loaded ? <Skeleton className="m-5 h-64" /> : <ul className="grid px-2 pt-2 md:grid-cols-2 md:gap-x-4">{[...shown, ...archived].map((c) => { const i = shown.indexOf(c); return (
-        <li key={c.id} className="flex items-center gap-1 rounded-xl px-1 hover:bg-sunken/60"><button type="button" onClick={() => setDialog({ category: c })} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left"><IconTile icon={c.icon} color={c.color} /><span className="truncate font-medium">{c.name}</span>{c.isArchived && <Badge>Masquée</Badge>}{c.isNeutral && <Badge>Hors budget</Badge>}</button>
-          {i >= 0 && <><Button size="icon-sm" variant="ghost" disabled={busy || i === 0} aria-label={`Monter ${c.name}`} onClick={() => move(i, -1)}><ArrowUp /></Button><Button size="icon-sm" variant="ghost" disabled={busy || i === shown.length - 1} aria-label={`Descendre ${c.name}`} onClick={() => move(i, 1)}><ArrowDown /></Button></>}</li>); })}</ul>}
+        <li key={c.id} className="group flex items-center gap-1 rounded-xl px-1 hover:bg-sunken/60"><button type="button" onClick={() => setDialog({ category: c })} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left"><IconTile icon={c.icon} color={c.color} /><span className="truncate font-medium">{c.name}</span>{c.isArchived && <Badge>Masquée</Badge>}{c.isNeutral && <Badge>Hors budget</Badge>}</button>
+          {i >= 0 && <span className="flex transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"><Button size="icon-sm" variant="ghost" disabled={busy || i === 0} aria-label={`Monter ${c.name}`} onClick={() => move(i, -1)}><ArrowUp /></Button><Button size="icon-sm" variant="ghost" disabled={busy || i === shown.length - 1} aria-label={`Descendre ${c.name}`} onClick={() => move(i, 1)}><ArrowDown /></Button></span>}</li>); })}</ul>}
       {dialog && <CategoryDialog open onOpenChange={() => setDialog(null)} category={dialog.category} kind={kind} />}
     </Card>
   );
@@ -72,24 +73,19 @@ function Rules() {
 }
 
 function Data() {
-  const confirm = useConfirm();
-  const input = React.useRef<HTMLInputElement>(null);
   const [wipe, setWipe] = React.useState(false);
-  const restore = async (file: File) => {
-    let json: unknown;
-    try { json = JSON.parse(await file.text()); } catch { toast.error("Ce fichier n’est pas une sauvegarde Atlas."); return; }
-    confirm({ title: "Remplacer toutes vos données ?", text: `Le contenu de « ${file.name} » remplacera ce qui est dans Atlas. Une copie de vos données actuelles est gardée dans le dossier « backups ».`, action: "Remplacer", run: async () => { const r = await save<{ accounts: number; transactions: number }>("POST", "/api/backup", json); toast.success("Sauvegarde restaurée", { description: `${plural(r.accounts, "compte")} et ${plural(r.transactions, "opération")}.` }); } });
-  };
+  const [copies, setCopies] = React.useState(false);
   const rows: { title: string; text: string; action: React.ReactNode }[] = [
     { title: "Sauvegarder", text: "Un fichier avec tout Atlas, à ranger où vous voulez.", action: <Button asChild variant="secondary"><a href="/api/backup" download><Download />Télécharger</a></Button> },
     { title: "Exporter les opérations", text: "Un tableau CSV, lisible dans Excel.", action: <Button asChild variant="secondary"><a href="/api/backup?format=csv" download><FileSpreadsheet />Exporter</a></Button> },
-    { title: "Restaurer", text: "Reprend une sauvegarde d’Atlas, y compris celles de l’ancienne version.", action: <Button variant="secondary" onClick={() => input.current?.click()}><Upload />Choisir un fichier</Button> },
+{ title: "Restaurer", text: "Une sauvegarde (.json), ou la base « prisma/dev.db » d’un autre dossier Atlas.", action: <RestoreButton><Upload />Choisir un fichier</RestoreButton> },
+    { title: "Revenir en arrière", text: "Reprend une des copies faites à chaque lancement.", action: <Button variant="secondary" onClick={() => setCopies(true)}><History />Voir les copies</Button> },
     { title: "Tout effacer", text: "Remet Atlas à zéro.", action: <Button variant="secondary" className="text-bad" onClick={() => setWipe(true)}><Trash2 />Effacer</Button> },
   ];
   return (
     <Card className="pb-2"><CardHeader title="Vos données" hint={<span className="flex items-start gap-2"><DatabaseBackup className="mt-0.5 size-4 shrink-0" />Tout est enregistré sur cet ordinateur. Atlas en garde aussi une copie automatique à chaque lancement.</span>} />
       <ul className="divide-y divide-line px-5 pt-2">{rows.map((r) => <li key={r.title} className="flex flex-wrap items-center justify-between gap-3 py-3.5"><div><p className="font-medium">{r.title}</p><p className="text-sm text-muted">{r.text}</p></div>{r.action}</li>)}</ul>
-      <input ref={input} type="file" accept=".json,application/json" className="hidden" aria-label="Fichier de sauvegarde" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void restore(f); }} />
+      {copies && <CopiesDialog onOpenChange={setCopies} />}
       {wipe && <WipeDialog onOpenChange={setWipe} />}
     </Card>
   );

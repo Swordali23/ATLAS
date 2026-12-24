@@ -5,16 +5,17 @@ import { toast } from "sonner";
 import { CategoryPicker, useCategories } from "@/components/category-picker";
 import { Notice, Segmented } from "@/components/ui/basics";
 import { Button } from "@/components/ui/button";
-import { FormDialog, useConfirm } from "@/components/ui/dialog";
+import { FormDialog } from "@/components/ui/dialog";
 import { AmountInput, Field, fromNumber, Input, Select, Textarea, toNumber } from "@/components/ui/fields";
 import { categorize, slugNames } from "@/lib/categorize";
-import { save, useApi } from "@/lib/client";
+import { errorMessage, save, useApi } from "@/lib/client";
 import { today } from "@/lib/dates";
 import { useMoney } from "@/components/privacy";
 import type { TxDto } from "@/lib/server/queries";
 import type { AccountDto } from "@/lib/server/wealth";
 import { AccountDialog } from "@/components/wealth/account-dialog";
 import { offerRule } from "./learn";
+import { removeTransactions } from "./remove";
 
 type Type = "expense" | "income" | "transfer";
 export type TxDraft = Partial<Pick<TxDto, "type" | "amount" | "description" | "category" | "date" | "accountId" | "toAccountId">>;
@@ -28,7 +29,6 @@ const LAST = "atlas-last-account";
 function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void; tx: TxDto | null; draft: TxDraft | null }) {
   const { data: accounts } = useApi<AccountDto[]>("/api/accounts");
   const { find, all: categories } = useCategories();
-  const confirm = useConfirm();
   const m = useMoney();
   const init = tx ?? draft;
   const [type, setType] = React.useState<Type>(init?.type ?? "expense");
@@ -74,7 +74,7 @@ function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void;
 
   return (
     <FormDialog open onOpenChange={onOpenChange} title={tx ? "Modifier l’opération" : "Nouvelle opération"} submitLabel={tx ? "Enregistrer" : "Ajouter"} onSubmit={submit} canSubmit={!!accounts?.length}
-      onDelete={tx ? () => confirm({ title: "Supprimer cette opération ?", text: `« ${tx.description} » sera retirée et le solde du compte ajusté.`, action: "Supprimer", run: async () => { await save("DELETE", `/api/transactions/${tx.id}`); onOpenChange(false); toast.success("Opération supprimée"); } }) : undefined}>
+      onDelete={tx ? async () => { try { await removeTransactions([tx.id]); onOpenChange(false); } catch (e) { toast.error(errorMessage(e)); } } : undefined}>
       {accounts && !accounts.length && <Notice><div className="flex flex-wrap items-center justify-between gap-2"><span>Il vous faut d’abord un compte.</span><Button size="sm" variant="secondary" onClick={() => setNewAccount(true)}>Créer un compte</Button></div></Notice>}
       {newAccount && <AccountDialog account={null} onOpenChange={setNewAccount} />}
       <Segmented label="Type d’opération" className="w-full" value={type} onChange={(t) => { setType(t); setPicked(""); }} options={[{ value: "expense", label: "Dépense" }, { value: "income", label: "Revenu" }, { value: "transfer", label: "Virement" }]} />

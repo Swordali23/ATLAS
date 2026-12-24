@@ -6,24 +6,27 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 import { CategoryPicker, useCategories } from "@/components/category-picker";
+import { ChartTable, MonthBars } from "@/components/charts";
 import { Page } from "@/components/layout/page";
 import { useTxEditor } from "@/components/layout/shell";
-import { Money } from "@/components/privacy";
+import { Money, useMoney } from "@/components/privacy";
 import { MonthNav } from "@/components/month-nav";
-import { Card, Checkbox, Empty, ErrorState, Notice, Skeleton } from "@/components/ui/basics";
+import { Card, CardHeader, Checkbox, Empty, ErrorState, Notice, Skeleton } from "@/components/ui/basics";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/dialog";
 import { Input, Select } from "@/components/ui/fields";
 import { errorMessage, save, useApi } from "@/lib/client";
-import { formatDayHeading, formatPeriod, monthEnd, monthOf, monthStart } from "@/lib/dates";
+import { formatDayHeading, formatMonth, formatPeriod, monthEnd, monthOf, monthStart } from "@/lib/dates";
 import { sum } from "@/lib/money";
+import type { Trend } from "@/lib/report";
 import { plural } from "@/lib/text";
 import type { TxDto } from "@/lib/server/queries";
 import type { AccountDto } from "@/lib/server/wealth";
+import { removeTransactions } from "./remove";
 import { TransactionRow } from "./transaction-row";
 
-interface Result { items: TxDto[]; total: number; hasMore: boolean; totals: { income: number; expense: number; saved: number; net: number } }
-const PAGE = 100;
+interface Result { items: TxDto[]; total: number; hasMore: boolean; totals: { income: number; expense: number; saved: number; net: number }; trend: Trend | null }
+const PAGE = 100, MAX = 2000;
 
 export function TransactionsPage() {
   const params = useSearchParams();
@@ -66,7 +69,11 @@ export function TransactionsPage() {
     if (!kind) return;
     try { const r = await save<{ updated: number }>("PATCH", "/api/transactions", { ids: picked.map((t) => t.id), category, kind }); toast.success(`${plural(r.updated, "opération classée", "opérations classées")} dans ${category}`); setSelected(new Set()); } catch (e) { toast.error(errorMessage(e)); }
   };
-  const remove = () => confirm({ title: `Supprimer ${plural(picked.length, "opération")} ?`, text: "Elles seront retirées et le solde des comptes ajusté. Cette action est définitive.", action: "Supprimer", run: async () => { await save("DELETE", "/api/transactions", { ids: picked.map((t) => t.id) }); setSelected(new Set()); toast.success("Opérations supprimées"); } });
+  const remove = async () => {
+    const drop = async () => { await removeTransactions(picked.map((t) => t.id)); setSelected(new Set()); };
+    if (picked.length > 20) return confirm({ title: `Supprimer ${plural(picked.length, "opération")} ?`, text: "Elles seront retirées et le solde des comptes ajusté. Vous aurez dix secondes pour annuler.", action: "Supprimer", run: drop });
+    try { await drop(); } catch (e) { toast.error(errorMessage(e)); }
+  };
 
   return (
     <Page title="Opérations" intro={data ? `${plural(data.total, "opération")}${f.from && f.to ? `, ${formatPeriod(f.from, f.to).toLowerCase()}` : ""}` : undefined}
@@ -80,6 +87,7 @@ export function TransactionsPage() {
         {filtered && <Button variant="ghost" onClick={() => { setDraft(null); set({ du: "", au: "", compte: "", categorie: "", type: "", q: "", import: "" }); }}><X />Effacer</Button>}
       </div>
       {f.batch && <Notice icon={ListFilter}>Vous voyez uniquement les opérations d’un import.</Notice>}
+      {data?.trend && <TrendCard trend={data.trend} title={f.category || `« ${f.q} »`} current={month} onSelect={(m) => set({ du: monthStart(m), au: monthEnd(m) })} />}
       {error && !data ? <Card><ErrorState error={error} retry={() => mutate()} /></Card> : !data ? <Skeleton className="h-[32rem] rounded-2xl" /> : !data.total ? (
         <Card>{filtered ? <Empty icon={Search} title="Aucune opération ne correspond">Essayez une autre période, ou retirez un filtre.</Empty> : <Empty icon={FileUp} title="Vos opérations apparaîtront ici" action={<><Button asChild><Link href="/import">Importer un relevé</Link></Button><Button variant="secondary" onClick={() => create()}>Saisir une opération</Button></>}>Importez le fichier CSV ou Excel de votre banque : Atlas reconnaît les colonnes et classe les dépenses.</Empty>}</Card>
       ) : (
@@ -96,11 +104,37 @@ export function TransactionsPage() {
             {days.map(([day, list]) => { const spent = sum(list.filter((t) => t.type === "expense").map((t) => t.amount)); return (
               <section key={day}><h2 className="flex justify-between px-3 pb-1 pt-4 font-sans text-sm font-medium text-muted"><span>{formatDayHeading(day)}</span>{list.length > 1 && spent > 0 && <Money value={-spent} sign />}</h2>
                 <ul>{list.map((t) => <TransactionRow key={t.id} tx={t} accounts={accountNames} selected={selected.has(t.id)} onSelect={(v) => setSelected((s) => { const n = new Set(s); if (v) n.add(t.id); else n.delete(t.id); return n; })} />)}</ul></section>); })}
-            {data.hasMore && size < 500 && <div className="pt-3 text-center"><Button variant="secondary" onClick={() => setSize((s) => Math.min(500, s + 200))}>Afficher plus</Button></div>}
-            {data.hasMore && size >= 500 && <p className="px-3 pt-3 text-center text-sm text-muted">500 opérations affichées sur {data.total.toLocaleString("fr-FR")}. Choisissez une période pour voir les autres.</p>}
+            {data.hasMore && size < MAX && <More busy={isLoading} onMore={() => setSize((s) => Math.min(MAX, s + 200))} />}
+            {data.hasMore && size >= MAX && <p className="px-3 pt-3 text-center text-sm text-muted">{MAX.toLocaleString("fr-FR")} opérations affichées sur {data.total.toLocaleString("fr-FR")}. Choisissez une période pour voir les autres.</p>}
           </div>
         </Card>
       )}
     </Page>
+  );
+}
+
+/** La suite se charge en approchant du bas ; le bouton reste pour le clavier. */
+function More({ busy, onMore }: { busy: boolean; onMore: () => void }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (busy || !ref.current) return;
+    const o = new IntersectionObserver((e) => { if (e[0].isIntersecting) onMore(); }, { rootMargin: "600px" });
+    o.observe(ref.current);
+    return () => o.disconnect();
+  }, [busy, onMore]);
+  return <div ref={ref} className="pt-3 text-center"><Button variant="secondary" pending={busy} onClick={onMore}>Afficher plus</Button></div>;
+}
+
+function TrendCard({ trend, title, current, onSelect }: { trend: Trend; title: string; current: string | null; onSelect: (month: string) => void }) {
+  const m = useMoney();
+  const { find } = useCategories();
+  const category = find(title, trend.type);
+  const name = trend.type === "income" ? "Revenus" : "Dépenses";
+  const past = [...trend.months].reverse();
+  return (
+    <Card><CardHeader title={title} hint="Mois par mois. Cliquez sur un mois pour voir ses opérations.">{trend.average > 0 && <p className="sm:text-right"><span className="block text-sm text-muted">En moyenne</span><span className="font-semibold"><Money value={trend.average} round /> par mois</span></p>}</CardHeader>
+      <div className="px-3 pt-3 sm:px-5"><MonthBars data={trend.months} name={name} height={150} color={category ? `var(--c-${category.color})` : undefined} average={trend.average} current={current} onSelect={onSelect} /></div>
+      <ChartTable className="pt-1" caption={`${title}, mois par mois`} head={["Mois", name]} rows={past.map((x) => [formatMonth(x.month), m.full(x.amount)])} onRow={(i) => onSelect(past[i].month)} />
+    </Card>
   );
 }

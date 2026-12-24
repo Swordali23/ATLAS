@@ -6,8 +6,8 @@ import { applyOperation, lifeInsurance, revertOperation } from "@/lib/holdings";
 import { borrowable, loanStatus, monthlyPayment, schedule } from "@/lib/loans";
 import { parseAmount, parseAmountExpression, round2, sum } from "@/lib/money";
 import { monthsToGoal, project, requiredMonthly } from "@/lib/projection";
-import { detectRecurring, dueDates, nextDue, type Occurrence } from "@/lib/recurring";
-import { cumulative, previousPeriod, totals, type ReportTx } from "@/lib/report";
+import { detectRecurring, dueDates, forecast, nextDue, type Occurrence } from "@/lib/recurring";
+import { cumulative, previousPeriod, totals, type ReportTx, trend } from "@/lib/report";
 
 describe("budget", () => {
   const lines = [{ month: "2026-03", amount: 300 }, { month: "2026-06", amount: 400 }];
@@ -147,4 +147,52 @@ describe("nombres et dates", () => {
   it("arrondit sans surprise", () => { expect([round2(1.005), round2(-1.005), round2(0.1 + 0.2), sum([0.1, 0.2, 0.3])]).toEqual([1.01, -1.01, 0.3, 0.6]); });
   it("valide les jours", () => { expect([isValidDay("2026-02-29"), isValidDay("2024-02-29"), isValidDay("2026-13-01"), isValidDay("26-1-1")]).toEqual([false, true, false, false]); });
   it("nomme les périodes", () => { expect(formatPeriod("2026-12-01", "2026-12-31")).toBe("Décembre 2026"); });
+});
+
+describe("solde prévu", () => {
+  const item = (nextDue: string, amount: number, type = "expense", over = {}) => ({ type, amount, frequency: "monthly" as const, startDate: nextDue, nextDue, isActive: true, ...over });
+  it("suit les échéances et retient le point le plus bas", () => {
+    const f = forecast(500, [item("2026-12-28", 890), item("2026-12-31", 2850, "income"), item("2027-01-05", 60)], "2026-12-24", "2027-01-23");
+    expect(f).toEqual({ end: 2400, low: -390, lowDate: "2026-12-28", count: 3, overdue: 0 });
+  });
+  it("compense un salaire et un loyer du même jour, et ignore ce qui est en pause ou plus loin", () => {
+    const f = forecast(100, [item("2027-01-01", 890), item("2027-01-01", 2850, "income"), item("2026-12-30", 500, "expense", { isActive: false }), item("2027-02-10", 700)], "2026-12-24", "2027-01-23");
+    expect(f).toEqual({ end: 2060, low: 100, lowDate: "2026-12-24", count: 2, overdue: 0 });
+  });
+  it("relevé arrêté avant l'échéance : le loyer passé compte quand même", () => {
+    const rent = item("2027-01-05", 890, "expense", { startDate: "2026-06-05" });
+    expect(forecast(900, [rent], "2026-12-24", "2027-01-23", "2026-11-25")).toEqual({ end: -880, low: -880, lowDate: "2027-01-05", count: 2, overdue: 1 });
+    expect(forecast(900, [rent], "2026-12-24", "2027-01-23", "2026-12-20").overdue).toBe(0);
+    expect(forecast(900, [{ ...rent, autoApply: true }], "2026-12-24", "2027-01-23", "2026-11-25").overdue).toBe(0);
+    expect(forecast(900, [item("2027-01-05", 890)], "2026-12-24", "2027-01-23", "2026-11-25").overdue).toBe(0); // suivi depuis janvier seulement
+  });
+  it("ne compte pas deux fois un salaire versé quelques jours plus tôt", () => {
+    const pay = (lastSeen: string) => forecast(100, [item("2026-12-28", 2850, "income", { startDate: "2026-06-28", lastSeen })], "2026-12-24", "2027-01-23", "2026-12-23").count;
+    expect(pay("2026-12-23")).toBe(0);
+    expect(pay("2026-11-28")).toBe(1);
+  });
+  it("compte chaque semaine et garde la fin de mois", () => {
+    expect(forecast(100, [item("2026-12-25", 10, "expense", { frequency: "weekly" })], "2026-12-24", "2027-01-23").count).toBe(5);
+    expect(forecast(100, [item("2026-02-28", 10, "expense", { startDate: "2026-01-31" })], "2026-02-01", "2026-03-31").count).toBe(2);
+  });
+});
+
+describe("évolution d'une catégorie", () => {
+  const t = (date: string, amount: number, type = "expense") => ({ date, amount, type });
+  it("laisse les mois jamais importés hors de la moyenne", () => {
+    const list = ["08", "09", "10"].map((m) => t(`2026-${m}-10`, 300));
+    expect(trend(list, "2026-12", "2026-12", undefined, new Set(["2026-08", "2026-09", "2026-10"]))!.average).toBe(300);
+    expect(trend(list, "2026-12", "2026-12")!.average).toBe(225);
+  });
+  it("remplit les mois vides et ne compte pas le mois en cours dans la moyenne", () => {
+    const r = trend([t("2026-09-10", 100), t("2026-11-02", 50), t("2026-12-05", 10), t("2026-12-06", 5, "income")], "2026-12", "2026-12")!;
+    expect(r.months).toEqual([{ month: "2026-09", amount: 100 }, { month: "2026-10", amount: 0 }, { month: "2026-11", amount: 50 }, { month: "2026-12", amount: 10 }]);
+    expect(r.type).toBe("expense");
+    expect(r.average).toBe(50);
+  });
+  it("garde douze mois, et rien s'il n'y a qu'un mois", () => {
+    expect(trend([t("2024-01-01", 5), t("2026-03-01", 5), t("2026-12-01", 5)], "2026-12", "2026-12")!.months).toHaveLength(12);
+    expect(trend([t("2026-12-01", 5), t("2026-12-20", 5)], "2026-12", "2026-12")).toBeNull();
+    expect(trend([], "2026-12", "2026-12")).toBeNull();
+  });
 });

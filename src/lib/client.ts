@@ -5,7 +5,7 @@ import useSWR, { mutate, type SWRConfiguration } from "swr";
 export async function api<T = unknown>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, { method, ...(body !== undefined && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
+    res = await fetch(url, { method, ...(body instanceof Blob ? { headers: { "Content-Type": "application/octet-stream" }, body } : body !== undefined && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
   } catch {
     throw new Error("Atlas ne répond plus. Vérifiez que sa fenêtre de lancement est toujours ouverte.");
   }
