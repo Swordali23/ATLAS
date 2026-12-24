@@ -16,7 +16,6 @@ import { errorMessage, save, useApi } from "@/lib/client";
 import { daysBetween, formatDay, formatDayShort, today } from "@/lib/dates";
 import { sum } from "@/lib/money";
 import { FREQUENCIES, monthlyCost, type Detected, type Frequency } from "@/lib/recurring";
-import { plural } from "@/lib/text";
 import type { AccountDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
 

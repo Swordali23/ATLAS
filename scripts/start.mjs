@@ -18,7 +18,9 @@ function fail(message) {
 
 function run(label, command, args) {
   console.log(`  ${label}`);
-  const r = spawnSync(command, args, { cwd: root, stdio: "inherit", shell: process.platform === "win32" && command === "npm" });
+  // Le détail technique ne s'affiche qu'en cas d'échec.
+  const r = spawnSync(command, args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { ...process.env, PRISMA_HIDE_UPDATE_MESSAGE: "1", NEXT_TELEMETRY_DISABLED: "1" }, shell: process.platform === "win32" && command === "npm" });
+  if (r.status !== 0) console.error(r.stdout ?? "", r.stderr ?? "", r.error ?? "");
   if (r.status !== 0) fail(`« ${label} » a échoué. Le détail est affiché juste au-dessus.`);
 }
 
@@ -81,8 +83,8 @@ const next = join(root, "node_modules", "next", "dist", "bin", "next");
 const code = hash(["src", "public", "prisma/schema.prisma", "next.config.ts", "package-lock.json", "postcss.config.mjs"]);
 const codeMark = join(root, ".next", "atlas-build");
 if (!isSame(codeMark, code)) {
-  run("Mise en place de l'application…", process.execPath, [join(root, "node_modules", "prisma", "build", "index.js"), "generate"]);
-  run("Compilation…", process.execPath, [next, "build"]);
+  run("Mise à jour de la base…", process.execPath, [join(root, "node_modules", "prisma", "build", "index.js"), "generate"]);
+  run("Compilation (une minute environ, seulement après une mise à jour)…", process.execPath, [next, "build"]);
   writeFileSync(codeMark, code);
 }
 
