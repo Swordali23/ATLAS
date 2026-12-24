@@ -1,0 +1,195 @@
+import "server-only";
+import { addMonths, monthEnd, monthOf, monthRange, today, toDay, type Day, type Month } from "@/lib/dates";
+import { loanStatus } from "@/lib/loans";
+import { round2, sum } from "@/lib/money";
+import { getHistory, getQuotes, getRates } from "@/lib/server/market";
+import { prisma } from "@/lib/prisma";
+
+const isMarket = (h: { manualPrice: number | null }) => h.manualPrice === null;
+
+/** Portefeuilles valorisés en euros. Sans réseau, le dernier cours connu prend le relais. */
+export async function getInvestments() {
+  const portfolios = await prisma.portfolio.findMany({
+    where: { isArchived: false }, orderBy: { createdAt: "asc" },
+    include: { holdings: { include: { alerts: true }, orderBy: { name: "asc" } }, assuranceVie: true, transactions: { orderBy: [{ date: "desc" }, { createdAt: "desc" }] } },
+  });
+  const holdings = portfolios.flatMap((p) => p.holdings);
+  const symbols = [...new Set(holdings.filter(isMarket).map((h) => h.symbol))];
+  const quotes = await getQuotes(symbols);
+  const rates = await getRates([...holdings.map((h) => h.currency), ...Object.values(quotes).map((q) => q.currency), ...holdings.map((h) => h.lastCurrency ?? "EUR"), ...portfolios.map((p) => p.currency), ...portfolios.flatMap((p) => p.transactions.map((t) => t.currency))]);
+  const missingRates = new Set<string>();
+  const rate = (c: string) => { const r = rates[c.toUpperCase()]; if (r === undefined) { missingRates.add(c); return 1; } return r; };
+
+  // Mémorise les cours pour les jours sans réseau.
+  const fresh = holdings.filter((h) => isMarket(h) && quotes[h.symbol] && quotes[h.symbol].price !== h.lastPrice);
+  if (fresh.length) await prisma.$transaction(fresh.map((h) => prisma.holding.update({ where: { id: h.id }, data: { lastPrice: quotes[h.symbol].price, lastCurrency: quotes[h.symbol].currency, lastPriceAt: new Date() } })));
+
+  // Alertes franchies depuis le dernier passage.
+  const hit = holdings.flatMap((h) => h.alerts.filter((a) => { const q = quotes[h.symbol]; return !a.triggered && q && (a.direction === "above" ? q.price >= a.targetPrice : q.price <= a.targetPrice); }));
+  if (hit.length) await prisma.priceAlert.updateMany({ where: { id: { in: hit.map((a) => a.id) } }, data: { triggered: true, triggeredAt: new Date() } });
+  const hitIds = new Set(hit.map((a) => a.id));
+
+  const list = portfolios.map((p) => {
+    const items = p.holdings.map((h) => {
+      const q = isMarket(h) ? quotes[h.symbol] : undefined;
+      const source = h.manualPrice !== null ? "manual" as const : q ? "live" as const : h.lastPrice !== null ? "last" as const : "cost" as const;
+      const price = h.manualPrice ?? q?.price ?? h.lastPrice ?? h.averagePrice;
+      const currency = source === "live" ? q!.currency : source === "last" ? h.lastCurrency ?? h.currency : h.currency;
+      const value = round2(h.quantity * price * rate(currency));
+      const cost = round2(h.quantity * h.averagePrice * rate(h.currency));
+      return {
+        id: h.id, portfolioId: p.id, symbol: h.symbol, name: h.name, quantity: h.quantity, averagePrice: h.averagePrice, currency: h.currency, assetType: h.assetType, manualPrice: h.manualPrice,
+        price, priceCurrency: currency, source, lastPriceAt: h.lastPriceAt, changePercent: q?.changePercent ?? null, high52w: q?.high52w ?? null, low52w: q?.low52w ?? null,
+        value, cost, gain: round2(value - cost), gainPercent: cost > 0 ? value / cost - 1 : 0,
+        dayGain: q?.changePercent != null ? round2(value - value / (1 + q.changePercent)) : 0,
+        alerts: h.alerts.map((a) => ({ id: a.id, targetPrice: a.targetPrice, direction: a.direction as "above" | "below", triggered: a.triggered || hitIds.has(a.id) })),
+      };
+    });
+    const av = p.assuranceVie;
+    const cash = round2(p.cash * rate(p.currency));
+    const holdingsValue = sum(items.map((i) => i.value));
+    const holdingsCost = sum(items.map((i) => i.cost));
+    // Un contrat d'assurance vie vaut sa valeur de rachat ; à défaut, la somme de ses lignes.
+    const useAv = av && av.valeurRachat > 0;
+    const value = round2(useAv ? av.valeurRachat : holdingsValue + cash);
+    const cost = round2(useAv ? av.versementsTotal : holdingsCost + cash);
+    const operations = p.transactions.map((t) => ({ id: t.id, symbol: t.symbol, name: t.name, type: t.type as "buy" | "sell" | "dividend" | "coupon", quantity: t.quantity, price: t.price, fees: t.fees, currency: t.currency, realized: t.realized, date: toDay(t.date), notes: t.notes, total: round2(t.quantity * t.price * rate(t.currency)) }));
+    return {
+      id: p.id, name: p.name, type: p.type, description: p.description, currency: p.currency, color: p.color, cash: p.cash, openedAt: p.openedAt ? toDay(p.openedAt) : null,
+      assuranceVie: av ? { assureur: av.assureur, dateOuverture: toDay(av.dateOuverture), versementsTotal: av.versementsTotal, valeurRachat: av.valeurRachat, tauxRendement: av.tauxRendement, typeFond: av.typeFond, fraisGestion: av.fraisGestion } : null,
+      holdings: items, operations, value, cost, gain: round2(value - cost), gainPercent: cost > 0 ? value / cost - 1 : 0,
+      dayGain: useAv ? 0 : sum(items.map((i) => i.dayGain)),
+      realized: sum(operations.filter((o) => o.realized !== null).map((o) => o.realized! * rate(o.currency))),
+      dividends: sum(operations.filter((o) => o.type === "dividend" || o.type === "coupon").map((o) => o.total - o.fees * rate(o.currency))),
+    };
+  });
+  const value = sum(list.map((p) => p.value)), cost = sum(list.map((p) => p.cost)), dayGain = sum(list.map((p) => p.dayGain));
+  return {
+    portfolios: list, value, cost, gain: round2(value - cost), gainPercent: cost > 0 ? value / cost - 1 : 0, dayGain, dayPercent: value - dayGain > 0 ? dayGain / (value - dayGain) : 0,
+    realized: sum(list.map((p) => p.realized)), dividends: sum(list.map((p) => p.dividends)),
+    offline: symbols.length > 0 && !symbols.some((s) => quotes[s]), missing: symbols.filter((s) => !quotes[s]), missingRates: [...missingRates], updatedAt: new Date().toISOString(),
+  };
+}
+export type InvestmentsDto = Awaited<ReturnType<typeof getInvestments>>;
+export type PortfolioDto = InvestmentsDto["portfolios"][number];
+export type HoldingDto = PortfolioDto["holdings"][number];
+export type OperationDto = PortfolioDto["operations"][number];
+
+export const listAccounts = async () => (await prisma.account.findMany({ where: { isArchived: false }, include: { _count: { select: { transactions: true } } }, orderBy: { createdAt: "asc" } }))
+  .map((a) => ({ id: a.id, name: a.name, type: a.type as "checking" | "savings" | "credit" | "cash", balance: a.balance, currency: a.currency, color: a.color, icon: a.icon, institution: a.institution, interestRate: a.interestRate, count: a._count.transactions }));
+export type AccountDto = Awaited<ReturnType<typeof listAccounts>>[number];
+
+export async function listLoans() {
+  const now = today();
+  return (await prisma.loan.findMany({ orderBy: { createdAt: "asc" }, include: { realEstates: { select: { id: true, name: true } } } }))
+    .map((l) => { const base = { ...l, startDate: toDay(l.startDate) }; return { ...base, ...loanStatus(base, now) }; });
+}
+export type LoanDto = Awaited<ReturnType<typeof listLoans>>[number];
+
+export async function listRealEstate() {
+  const loans = new Map((await listLoans()).map((l) => [l.id, l]));
+  return (await prisma.realEstate.findMany({ orderBy: { createdAt: "asc" } })).map((r) => {
+    const loan = r.loanId ? loans.get(r.loanId) ?? null : null;
+    const rent = (r.monthlyRent ?? 0) * 12, charges = (r.monthlyCharges ?? 0) * 12;
+    return {
+      ...r, purchaseDate: toDay(r.purchaseDate), gain: round2(r.currentValue - r.purchasePrice), gainPercent: r.purchasePrice > 0 ? r.currentValue / r.purchasePrice - 1 : 0,
+      loan: loan ? { id: loan.id, name: loan.name, remaining: loan.remaining, payment: loan.payment } : null, equity: round2(r.currentValue - (loan?.remaining ?? 0)),
+      grossYield: rent > 0 && r.purchasePrice > 0 ? rent / r.purchasePrice : null, netYield: rent > 0 && r.purchasePrice > 0 ? (rent - charges) / r.purchasePrice : null,
+      cashflow: rent > 0 ? round2((r.monthlyRent ?? 0) - (r.monthlyCharges ?? 0) - (loan?.payment ?? 0)) : null,
+    };
+  });
+}
+export type RealEstateDto = Awaited<ReturnType<typeof listRealEstate>>[number];
+
+const CLASS_OF: Record<string, string> = { stock: "Actions et fonds", etf: "Actions et fonds", crypto: "Crypto", bond: "Obligations", other: "Autres placements" };
+
+export async function getNetWorth() {
+  const now = today();
+  const [investments, accounts, loans, estates] = await Promise.all([getInvestments(), listAccounts(), listLoans(), listRealEstate()]);
+  const rates = await getRates(accounts.map((a) => a.currency));
+  const cash = sum(accounts.map((a) => a.balance * (rates[a.currency] ?? 1)));
+  const realEstate = sum(estates.map((e) => e.currentValue));
+  const debts = sum(loans.map((l) => l.remaining));
+
+  const classes: Record<string, number> = {};
+  const add = (k: string, v: number) => { if (v) classes[k] = round2((classes[k] ?? 0) + v); };
+  add("Liquidités", cash);
+  for (const p of investments.portfolios) {
+    if (p.type === "ASSURANCE_VIE" && p.assuranceVie && p.assuranceVie.valeurRachat > 0) { add("Assurance vie", p.value); continue; }
+    for (const h of p.holdings) add(CLASS_OF[h.assetType] ?? "Autres placements", h.value);
+    add("Liquidités", round2(p.value - sum(p.holdings.map((h) => h.value))));
+  }
+  add("Immobilier", realEstate);
+
+  const current = { cash, investments: investments.value, realEstate, debts };
+  const empty = !accounts.length && !investments.portfolios.length && !loans.length && !estates.length;
+  if (!empty && !investments.offline) await prisma.snapshot.upsert({ where: { day: now }, update: current, create: { day: now, ...current } });
+  const net = round2(cash + investments.value + realEstate - debts);
+  const history = empty ? [] : await getHistoryPoints(now, investments, accounts, rates, current);
+  return { ...current, net, gross: round2(net + debts), classes, history, empty, offline: investments.offline };
+}
+export type NetWorthDto = Awaited<ReturnType<typeof getNetWorth>>;
+
+export interface HistoryPoint { month: Month; cash: number; investments: number; realEstate: number; debts: number; net: number; estimated: boolean }
+
+/**
+ * Patrimoine à chaque fin de mois. Un relevé pris ce mois-là par Atlas fait foi ; sinon on
+ * remonte le temps depuis aujourd'hui (opérations, cours passés, tableaux d'amortissement).
+ */
+async function getHistoryPoints(now: Day, inv: InvestmentsDto, accounts: AccountDto[], rates: Record<string, number>, current: { cash: number; investments: number; realEstate: number; debts: number }): Promise<HistoryPoint[]> {
+  const [txs, estates, loans, snapshots] = await Promise.all([
+    prisma.transaction.findMany({ select: { type: true, amount: true, date: true, accountId: true, toAccountId: true }, orderBy: { date: "asc" } }),
+    prisma.realEstate.findMany(), prisma.loan.findMany(), prisma.snapshot.findMany({ orderBy: { day: "asc" } }),
+  ]);
+  const operations = inv.portfolios.flatMap((p) => p.operations.map((o) => ({ ...o, portfolioId: p.id })));
+  const starts = [txs[0] && toDay(txs[0].date), ...operations.map((o) => o.date), ...estates.map((e) => toDay(e.purchaseDate)), ...loans.map((l) => toDay(l.startDate)), snapshots[0]?.day].filter((d): d is Day => !!d && d <= now);
+  const thisMonth = monthOf(now);
+  const earliest = starts.length ? starts.sort()[0] : now;
+  const limit = addMonths(thisMonth, -35);
+  const months = monthRange(monthOf(earliest) > limit ? monthOf(earliest) : limit, thisMonth);
+
+  const active = new Map(accounts.map((a) => [a.id, rates[a.currency] ?? 1]));
+  const holdings = inv.portfolios.flatMap((p) => (p.assuranceVie && p.assuranceVie.valeurRachat > 0 ? [] : p.holdings));
+  const past = new Map<string, Record<Month, number>>();
+  if (months.length > 1) await Promise.all([...new Set(holdings.filter((h) => h.source !== "manual").map((h) => h.symbol))].map(async (s) => {
+    const byMonth: Record<Month, number> = {};
+    for (const p of await getHistory(s, months.length > 11 ? "5y" : "1y")) byMonth[monthOf(p.date)] = p.close;
+    past.set(s, byMonth);
+  }));
+  const snapByMonth = new Map(snapshots.map((s) => [s.day.slice(0, 7), s]));
+
+  return months.map((month) => {
+    if (month === thisMonth) return { month, ...current, net: round2(current.cash + current.investments + current.realEstate - current.debts), estimated: false };
+    const snap = snapByMonth.get(month);
+    if (snap) return { month, cash: snap.cash, investments: snap.investments, realEstate: snap.realEstate, debts: snap.debts, net: round2(snap.cash + snap.investments + snap.realEstate - snap.debts), estimated: false };
+    const end = monthEnd(month);
+    let cash = current.cash;
+    for (const t of txs) {
+      if (toDay(t.date) <= end) continue;
+      const from = active.get(t.accountId), to = t.toAccountId ? active.get(t.toAccountId) : undefined;
+      if (t.type === "income" && from) cash -= t.amount * from;
+      if (t.type === "expense" && from) cash += t.amount * from;
+      if (t.type === "transfer" && t.toAccountId) { if (from) cash += t.amount * from; if (to) cash -= t.amount * to; }
+    }
+    let investments = 0;
+    for (const p of inv.portfolios) {
+      if (p.assuranceVie && p.assuranceVie.valeurRachat > 0) { if (p.assuranceVie.dateOuverture <= end) investments += p.value; continue; }
+      investments += p.value - sum(p.holdings.map((h) => h.value));
+    }
+    for (const h of holdings) {
+      let quantity = h.quantity;
+      for (const o of operations) if (o.portfolioId === h.portfolioId && o.symbol === h.symbol && o.date > end) quantity += o.type === "buy" ? -o.quantity : o.type === "sell" ? o.quantity : 0;
+      const then = past.get(h.symbol)?.[month];
+      const unit = h.quantity > 0 ? h.value / h.quantity : 0;
+      investments += Math.max(0, quantity) * (then && h.price > 0 ? (then / h.price) * unit : unit);
+    }
+    // Valeur d'un bien : progression régulière entre le prix d'achat et la valeur actuelle.
+    const realEstate = sum(estates.map((e) => {
+      const start = e.purchaseDate.getTime(), t = new Date(`${end}T00:00:00Z`).getTime(), n = new Date(`${now}T00:00:00Z`).getTime();
+      return t < start ? 0 : n <= start ? e.currentValue : e.purchasePrice + ((e.currentValue - e.purchasePrice) * (t - start)) / (n - start);
+    }));
+    const debts = sum(loans.map((l) => (toDay(l.startDate) > end ? 0 : loanStatus({ ...l, startDate: toDay(l.startDate) }, end).remaining)));
+    const point = { cash: round2(cash), investments: round2(investments), realEstate, debts };
+    return { month, ...point, net: round2(point.cash + point.investments + point.realEstate - point.debts), estimated: true };
+  });
+}

@@ -1,0 +1,74 @@
+import "server-only";
+import { Prisma } from "@prisma/client";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { isValidDay, isValidMonth, toDate } from "@/lib/dates";
+import { ensureSeed } from "./seed";
+
+z.config(z.locales.fr());
+
+/** Erreur dont le message est destiné à l'utilisateur. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status = 400) { super(message); }
+}
+export const notFound = (what = "Élément") => new ApiError(`${what} introuvable. La page n’est peut-être plus à jour.`, 404);
+
+type Params = Record<string, string>;
+interface Context { params: Params; query: URLSearchParams; body: <T extends z.ZodType>(schema: T) => Promise<z.output<T>> }
+
+/** Enveloppe commune des routes : premier lancement, validation, erreurs lisibles. */
+export function route(fn: (ctx: Context) => Promise<unknown>) {
+  return async (request: Request, { params }: { params: Promise<Params> }) => {
+    try {
+      await ensureSeed();
+      const result = await fn({
+        params: (await params) ?? {},
+        query: new URL(request.url).searchParams,
+        body: async (schema) => {
+          let json: unknown;
+          try { json = await request.json(); } catch { throw new ApiError("Requête illisible."); }
+          return schema.parse(json);
+        },
+      });
+      return result instanceof Response ? result : NextResponse.json(result ?? { ok: true });
+    } catch (error) {
+      if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
+      if (error instanceof z.ZodError) {
+        const issue = error.issues[0];
+        const field = issue.path.join(".");
+        return NextResponse.json({ error: `Donnée invalide${field ? ` (${field})` : ""} : ${issue.message}` }, { status: 400 });
+      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === "P2025") return NextResponse.json({ error: notFound().message }, { status: 404 });
+        if (error.code === "P2002") return NextResponse.json({ error: "Cet élément existe déjà." }, { status: 409 });
+        if (error.code === "P2003") return NextResponse.json({ error: "L’élément lié n’existe plus." }, { status: 409 });
+      }
+      console.error(error);
+      return NextResponse.json({ error: "Une erreur inattendue s’est produite. Rien n’a été enregistré." }, { status: 500 });
+    }
+  };
+}
+
+// ─── Types de champs ─────────────────────────────────────────────────────────
+
+const MAX = 1_000_000_000;
+export const f = {
+  text: z.string().trim().min(1).max(200),
+  longText: z.string().trim().max(2000),
+  money: z.number().min(-MAX).max(MAX),
+  positive: z.number().positive().max(MAX),
+  zeroPlus: z.number().min(0).max(MAX),
+  day: z.string().refine(isValidDay, "date attendue"),
+  month: z.string().refine(isValidMonth, "mois attendu"),
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "code de devise à 3 lettres attendu"),
+  color: z.string().max(30),
+  icon: z.string().max(40),
+  id: z.string().min(1).max(60),
+};
+
+/** Remplace les jours « AAAA-MM-JJ » par des dates pour Prisma ; laisse null et undefined. */
+export function withDates<T extends object, K extends keyof T>(data: T, ...keys: K[]) {
+  const out = { ...data } as Record<string, unknown>;
+  for (const k of keys) { const v = data[k]; if (typeof v === "string") out[k as string] = toDate(v); }
+  return out as { [P in keyof T]: P extends K ? (T[P] extends string ? Date : Exclude<T[P], string> | Date) : T[P] };
+}

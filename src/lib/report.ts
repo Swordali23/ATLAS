@@ -1,0 +1,75 @@
+import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthStart, type Day, type Month } from "@/lib/dates";
+import { SAVINGS_CATEGORY } from "@/lib/categories";
+import { cleanLabel, merchantKey } from "@/lib/import/labels";
+import { round2, sum } from "@/lib/money";
+
+export interface ReportTx { id: string; date: Day; type: string; amount: number; category: string; description: string }
+export interface NeutralLookup { (category: string, type: string): boolean }
+
+export interface CategoryTotal { name: string; total: number; count: number; share: number }
+export interface MerchantTotal { key: string; name: string; total: number; count: number; category: string }
+
+export interface Totals { income: number; expense: number; saved: number; net: number; savingsRate: number | null }
+
+/** Revenus, dépenses et argent mis de côté. Les virements entre ses propres comptes ne comptent pas. */
+export function totals(txs: ReportTx[], isNeutral: NeutralLookup): Totals {
+  let income = 0, expense = 0, saved = 0;
+  for (const t of txs) {
+    if (t.type === "transfer") continue;
+    if (isNeutral(t.category, t.type)) {
+      if (t.category === SAVINGS_CATEGORY) saved += t.type === "expense" ? t.amount : -t.amount;
+    } else if (t.type === "income") income += t.amount;
+    else expense += t.amount;
+  }
+  income = round2(income); expense = round2(expense);
+  return { income, expense, saved: round2(saved), net: round2(income - expense), savingsRate: income > 0 ? (income - expense) / income : null };
+}
+
+export function byCategory(txs: ReportTx[], type: "expense" | "income", isNeutral: NeutralLookup): CategoryTotal[] {
+  const map = new Map<string, { total: number; count: number }>();
+  for (const t of txs) {
+    if (t.type !== type || isNeutral(t.category, t.type)) continue;
+    const c = map.get(t.category) ?? { total: 0, count: 0 };
+    c.total += t.amount; c.count++;
+    map.set(t.category, c);
+  }
+  const all = sum([...map.values()].map((c) => c.total));
+  return [...map].map(([name, c]) => ({ name, total: round2(c.total), count: c.count, share: all ? c.total / all : 0 })).sort((a, b) => b.total - a.total);
+}
+
+export function topMerchants(txs: ReportTx[], isNeutral: NeutralLookup, limit = 8): MerchantTotal[] {
+  const map = new Map<string, MerchantTotal>();
+  for (const t of txs) {
+    if (t.type !== "expense" || isNeutral(t.category, t.type)) continue;
+    const key = merchantKey(t.description);
+    const m = map.get(key) ?? { key, name: cleanLabel(t.description), total: 0, count: 0, category: t.category };
+    m.total = round2(m.total + t.amount); m.count++;
+    map.set(key, m);
+  }
+  return [...map.values()].sort((a, b) => b.total - a.total).slice(0, limit);
+}
+
+export function monthlySeries(txs: ReportTx[], from: Month, to: Month, isNeutral: NeutralLookup) {
+  const groups = new Map<Month, ReportTx[]>();
+  for (const t of txs) { const m = monthOf(t.date); groups.set(m, [...(groups.get(m) ?? []), t]); }
+  return monthRange(from, to).map((month) => ({ month, ...totals(groups.get(month) ?? [], isNeutral) }));
+}
+
+/** Dépenses cumulées jour par jour. */
+export function cumulative(txs: ReportTx[], from: Day, to: Day, isNeutral: NeutralLookup): { date: Day; total: number }[] {
+  const perDay = new Map<Day, number>();
+  for (const t of txs) if (t.type === "expense" && !isNeutral(t.category, t.type)) perDay.set(t.date, (perDay.get(t.date) ?? 0) + t.amount);
+  const n = Math.min(daysBetween(from, to), 400);
+  let running = 0;
+  return Array.from({ length: n + 1 }, (_, i) => { const date = addDays(from, i); running = round2(running + (perDay.get(date) ?? 0)); return { date, total: running }; });
+}
+
+/** Période de comparaison : le mois d'avant pour un mois entier, sinon la même durée juste avant. */
+export function previousPeriod(from: Day, to: Day): { from: Day; to: Day } {
+  if (from === monthStart(monthOf(from)) && to === monthEnd(monthOf(to))) {
+    const n = monthRange(monthOf(from), monthOf(to)).length;
+    return { from: monthStart(addMonths(monthOf(from), -n)), to: monthEnd(addMonths(monthOf(from), -1)) };
+  }
+  const length = daysBetween(from, to) + 1;
+  return { from: addDays(from, -length), to: addDays(from, -1) };
+}

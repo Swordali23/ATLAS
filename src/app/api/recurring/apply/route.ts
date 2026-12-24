@@ -1,70 +1,25 @@
-import { NextResponse } from "next/server";
+import { today, toDate, toDay } from "@/lib/dates";
+import { dueDates, nextDue, type Frequency } from "@/lib/recurring";
+import { route } from "@/lib/server/api";
+import { moveBalances } from "@/lib/server/ledger";
 import { prisma } from "@/lib/prisma";
 
-function calculateNextDue(current: Date, frequency: string): Date {
-  const d = new Date(current);
-  switch (frequency) {
-    case "daily":     d.setDate(d.getDate() + 1);        break;
-    case "weekly":    d.setDate(d.getDate() + 7);        break;
-    case "biweekly":  d.setDate(d.getDate() + 14);       break;
-    case "monthly":   d.setMonth(d.getMonth() + 1);      break;
-    case "quarterly": d.setMonth(d.getMonth() + 3);      break;
-    case "yearly":    d.setFullYear(d.getFullYear() + 1); break;
-  }
-  return d;
-}
-
-const MAX_CATCHUP = 24;
-
-export async function POST() {
-  const now = new Date();
-
-  const pending = await prisma.recurringTransaction.findMany({
-    where: { isActive: true, nextDue: { lte: now } },
-  });
-
-  if (pending.length === 0) {
-    return NextResponse.json({ applied: 0 });
-  }
-
+/** Passe les échéances arrivées à terme. Un simple rappel avance sa date sans créer d'opération. */
+export const POST = route(async () => prisma.$transaction(async (tx) => {
+  const now = today();
+  const pending = await tx.recurringTransaction.findMany({ where: { isActive: true, nextDue: { lte: toDate(now) } } });
   let applied = 0;
   for (const r of pending) {
-    let currentDue = new Date(r.nextDue);
-    let iterations = 0;
-    while (currentDue <= now && iterations < MAX_CATCHUP) {
-      const nextDue = calculateNextDue(currentDue, r.frequency);
-      try {
-        await prisma.$transaction([
-          prisma.transaction.create({
-            data: {
-              accountId:   r.accountId,
-              type:        r.type,
-              amount:      r.amount,
-              description: r.description,
-              category:    r.category ?? "Autre",
-              date:        currentDue,
-              notes:       r.notes ?? undefined,
-            },
-          }),
-          prisma.account.update({
-            where: { id: r.accountId },
-            data: {
-              balance: { increment: r.type === "income" ? r.amount : -r.amount },
-            },
-          }),
-          prisma.recurringTransaction.update({
-            where: { id: r.id },
-            data: { lastApplied: now, nextDue },
-          }),
-        ]);
-        applied++;
-      } catch {
-        break;
-      }
-      currentDue = nextDue;
-      iterations++;
+    const anchor = Number(toDay(r.startDate).slice(8));
+    const dates = dueDates(toDay(r.nextDue), r.frequency as Frequency, now, anchor);
+    if (!dates.length) continue;
+    if (r.autoApply) {
+      const entries = dates.map((d) => ({ accountId: r.accountId, type: r.type, amount: r.amount, description: r.description, category: r.category ?? "Autre", date: toDate(d), notes: r.notes }));
+      await tx.transaction.createMany({ data: entries });
+      await moveBalances(tx, entries);
+      applied += entries.length;
     }
+    await tx.recurringTransaction.update({ where: { id: r.id }, data: { lastApplied: toDate(dates[dates.length - 1]), nextDue: toDate(nextDue(dates[dates.length - 1], r.frequency as Frequency, anchor)) } });
   }
-
-  return NextResponse.json({ applied });
-}
+  return { applied };
+}, { timeout: 30_000 }));

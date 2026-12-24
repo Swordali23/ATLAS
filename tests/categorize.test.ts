@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { categorize } from "@/lib/categorize";
+import { DEFAULT_CATEGORIES } from "@/lib/categories";
+
+const cat = (l: string, k: "expense" | "income" = "expense") => categorize(l, k).category;
+
+describe("catégories automatiques", () => {
+  it.each([
+    ["CARTE 28/11/26 CARREFOUR CITY CB*1234", "Alimentation"], ["CB UBER EATS", "Restaurants"], ["CB UBER TRIP", "Transport"],
+    ["PRLV SEPA FREE MOBILE", "Abonnements"], ["PRLV SEPA EDF CLIENTS PARTICULIERS", "Logement"], ["CB TOTAL ACCESS 1234", "Transport"],
+    ["PRLV TOTALENERGIES ELECTRICITE", "Logement"], ["CB BUREAU VALLEE", "Autre"], ["CARTE CAFE DE FLORE", "Restaurants"],
+    ["PRLV DGFIP IMPOT", "Impôts"], ["CB AIRBNB", "Voyages"], ["CB AMAZON EU", "Shopping"], ["VIR LIVRET A", "Épargne"],
+    ["RETRAIT DAB 12/11", "Retraits"], ["PRLV MAIF", "Assurances"], ["CB PHARMACIE CENTRALE", "Santé"], ["XYZ INCONNU", "Autre"],
+    ["PRLV SEPA ORANGE SA", "Abonnements"], ["CB L ORANGE BLEUE", "Sport"], ["COTISATION CARTE VISA", "Frais bancaires"],
+    ["VIR INST M PAUL DURAND", "Autre"], ["VIR LOYER DECEMBRE", "Logement"], ["CB AMAZON PRIME", "Abonnements"], ["PRLV COTISATION ASSURANCE", "Assurances"],
+  ])("%s → %s", (l, c) => expect(cat(l)).toBe(c));
+  it.each([["VIR SEPA ACME SALAIRE", "Salaire"], ["VIR CPAM", "Remboursement"], ["VIR CAF DE PARIS", "Allocations"], ["VIR CAFE DU PORT", "Autre"]])(
+    "revenu %s → %s", (l, c) => expect(cat(l, "income")).toBe(c));
+  it("la règle apprise passe avant les mots-clés", () => {
+    const learned = [{ pattern: "carrefour city", kind: "expense", category: "Shopping" }];
+    expect(categorize("CB CARREFOUR CITY 12", "expense", { learned })).toEqual({ category: "Shopping", source: "learned" });
+    expect(categorize("CB CARREFOUR MARKET", "expense", { learned }).category).toBe("Alimentation");
+  });
+  it("ne propose jamais une catégorie supprimée", () => {
+    expect(categorize("CB LIDL", "expense", { known: new Set(["Autre"]) }).category).toBe("Autre");
+  });
+  it("chaque catégorie par défaut est unique", () => {
+    const keys = DEFAULT_CATEGORIES.map((c) => c.kind + c.name);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
