@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BellRing, Check, CircleAlert, CloudOff, FileUp, SlidersHorizontal, Tag, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowRight, BellRing, Check, CircleAlert, CloudOff, FileUp, ScanSearch, SlidersHorizontal, Tag, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { useCategories } from "@/components/category-picker";
@@ -15,10 +15,10 @@ import { Card, CardHeader, ErrorState, Meter, Segmented, Skeleton } from "@/comp
 import { Button } from "@/components/ui/button";
 import { AccountDialog } from "@/components/wealth/account-dialog";
 import { useApi } from "@/lib/client";
-import { addDays, currentMonth, daysBetween, formatMonth, formatMonthName, today } from "@/lib/dates";
+import { addDays, currentMonth, daysBetween, formatMonth, formatMonthName, monthEnd, monthStart, today } from "@/lib/dates";
 import { formatPercent } from "@/lib/money";
 import { plural } from "@/lib/text";
-import type { BudgetDto, TxDto } from "@/lib/server/queries";
+import type { BudgetDto, ReportDto, TxDto } from "@/lib/server/queries";
 import type { AccountDto, NetWorthDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
 
@@ -87,11 +87,15 @@ function MonthCard({ budget: b }: { budget: BudgetDto | undefined }) {
 function Todo({ budget, recent, net }: { budget: BudgetDto | undefined; recent: Recent; net: NetWorthDto }) {
   const { data: badges } = useApi<{ alerts: number; unsorted: number }>("/api/badges");
   const { data: imports } = useApi<{ periodEnd: string }[]>("/api/imports");
+  const month = currentMonth();
+  const { data: report } = useApi<ReportDto>(`/api/report?from=${monthStart(month)}&to=${monthEnd(month)}`);
+  const odd = report?.checks.filter((c) => c.group === "verify").length ?? 0;
   const items: { icon: LucideIcon; text: string; href: string; tone?: "warn" }[] = [];
   if (net.missingRates.length) items.push({ icon: CloudOff, text: `Taux de change inconnu pour ${net.missingRates.join(", ")} : ces montants sont comptés un pour un`, href: "/patrimoine" });
   if (net.offline) items.push({ icon: CloudOff, text: "Cours indisponibles : derniers prix connus utilisés", href: "/investissements" });
   if (badges?.alerts) items.push({ icon: BellRing, text: `${plural(badges.alerts, "alerte de prix atteinte", "alertes de prix atteintes")}`, href: "/investissements", tone: "warn" });
   for (const c of budget?.items.filter((x) => x.state === "over" && !x.isNeutral && x.budget > 0).slice(0, 2) ?? []) items.push({ icon: CircleAlert, text: `Budget ${c.name} dépassé`, href: "/budget", tone: "warn" });
+  if (odd) items.push({ icon: ScanSearch, text: `${plural(odd, "point", "points")} à vérifier dans vos dépenses`, href: "/bilan", tone: "warn" });
   if (badges?.unsorted) items.push({ icon: Tag, text: plural(badges.unsorted, "opération à classer", "opérations à classer"), href: "/transactions?categorie=Autre" });
   const last = imports?.length ? imports.map((i) => i.periodEnd).sort().at(-1)! : null;
   if (last && daysBetween(last, today()) > 31) items.push({ icon: FileUp, text: `Dernier relevé importé il y a ${daysBetween(last, today())} jours`, href: "/import" });

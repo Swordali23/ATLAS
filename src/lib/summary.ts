@@ -1,5 +1,6 @@
 import { regionOf } from "@/lib/analysis";
-import { formatDay, type Day } from "@/lib/dates";
+import { fillAmounts, type Check, type Subscription } from "@/lib/checks";
+import { formatDay, formatPeriod, type Day } from "@/lib/dates";
 import { formatMoneyRound, formatPercent, formatPrice, formatQuantity } from "@/lib/money";
 
 interface Line { symbol: string; name: string; assetType: string; quantity: number; averagePrice: number; currency: string; price: number; priceCurrency: string; source: string; value: number; gain: number; gainPercent: number }
@@ -12,6 +13,8 @@ const SOURCES: Record<string, string> = { last: "dernier cours connu", manual: "
 const KINDS: Record<string, string> = { buy: "Achat", sell: "Vente", dividend: "Dividende", coupon: "Coupon" };
 const MAX_OPERATIONS = 40;
 
+// Espaces ordinaires : les espaces insécables se collent mal.
+const finish = (parts: string[]) => parts.join("\n\n").replace(/[\u00a0\u202f]/g, " ");
 const row = (cells: string[]) => `| ${cells.map((c) => c.replace(/\s*[|\n]\s*/g, " ")).join(" | ")} |`;
 const table = (head: string[], rows: string[][]) => [row(head), row(head.map(() => "---")), ...rows.map(row)].join("\n");
 
@@ -65,6 +68,39 @@ export function investmentsSummary(d: SummaryInput, { today, amounts, labels }: 
     out.push(operations.length > MAX_OPERATIONS ? `## Les ${MAX_OPERATIONS} dernières opérations, sur ${operations.length}` : "## Opérations");
     out.push(table(["Date", "Portefeuille", "Type", "Titre", "Quantité", "Prix"], operations.slice(0, MAX_OPERATIONS).map((o) => [o.date, o.portfolio, KINDS[o.type] ?? o.type, o.name, formatQuantity(o.quantity), formatPrice(o.price, o.currency)])));
   }
-  // Espaces ordinaires : les espaces insécables se collent mal.
-  return out.join("\n\n").replace(/[\u00a0\u202f]/g, " ");
+  return finish(out);
+}
+
+export interface ExpenseSummaryInput {
+  from: Day; to: Day; pastMonths: number;
+  totals: { income: number; expense: number; saved: number; net: number; savingsRate: number | null };
+  previous: { from: Day; to: Day; expense: number; hasData: boolean; partial: boolean };
+  expenses: { name: string; total: number; count: number; share: number; previous: number }[];
+  merchants: { name: string; total: number; count: number; category: string }[];
+  biggest: { date: Day; description: string; amount: number; category: string }[];
+  subscriptions: Subscription[]; checks: Check[];
+}
+
+/** Dépenses d'une période, à coller dans Claude. Ni solde, ni nom de compte, ni note. */
+export function expensesSummary(r: ExpenseSummaryInput, { amounts }: { amounts: boolean }): string {
+  const t = r.totals, p = r.previous;
+  const share = (v: number) => (t.expense > 0 ? formatPercent(v / t.expense) : "0 %");
+  const change = (now: number, before: number) => (before > 0 ? formatPercent(now / before - 1, { sign: true, digits: 0 }) : "nouveau");
+  const period = formatPeriod(r.from, r.to);
+  const out = [
+    `Voici mes dépenses, préparées par Atlas (période : ${period.charAt(0).toLowerCase()}${period.slice(1)}). Aide-moi à voir où je peux économiser, quelles dépenses semblent inutiles et ce qui paraît anormal. Classe tes idées de la plus rentable à la moins rentable, appuie-toi sur ces chiffres sans en inventer, et pose-moi des questions si tu as besoin de mieux comprendre.`,
+    "## Vue d’ensemble",
+    [
+      ...(amounts ? [`- Dépensé : ${formatMoneyRound(t.expense)}`, ...(t.income ? [`- Revenus : ${formatMoneyRound(t.income)}`] : []), ...(t.saved > 0 ? [`- Mis de côté : ${formatMoneyRound(t.saved)}`] : [])] : []),
+      ...(t.savingsRate !== null ? [`- ${t.savingsRate >= 0 ? `Part du revenu non dépensée : ${formatPercent(t.savingsRate, { digits: 0 })}` : "Dépenses supérieures aux revenus"}`] : []),
+      ...(p.hasData && p.expense > 0 ? [`- Évolution des dépenses : ${change(t.expense, p.expense)} par rapport à ${p.partial ? "la même date de " : ""}la période d’avant (${formatPeriod(p.from, p.to).toLowerCase()})`] : []),
+    ].join("\n") || "- Aucun chiffre sur cette période",
+  ];
+  if (r.expenses.length) out.push("## Par catégorie", table(["Catégorie", "Part", "Opérations", ...(p.hasData ? ["Évolution"] : []), ...(amounts ? ["Montant"] : [])], r.expenses.map((c) => [c.name, share(c.total), String(c.count), ...(p.hasData ? [change(c.total, c.previous)] : []), ...(amounts ? [formatMoneyRound(c.total)] : [])])));
+  if (r.merchants.length) out.push("## Commerçants les plus coûteux", table(["Commerçant", "Catégorie", "Part", "Fois", ...(amounts ? ["Montant"] : [])], r.merchants.map((m) => [m.name, m.category, share(m.total), String(m.count), ...(amounts ? [formatMoneyRound(m.total)] : [])])));
+  if (r.subscriptions.length) out.push("## Ce qui revient régulièrement", table(["Nom", "Rythme", ...(amounts ? ["Par mois"] : [])], r.subscriptions.map((s) => [s.name, s.frequency, ...(amounts ? [formatPrice(s.monthly)] : [])])));
+  if (amounts && r.biggest.length) out.push("## Plus grosses dépenses", table(["Date", "Libellé", "Catégorie", "Montant"], r.biggest.map((b) => [b.date, b.description, b.category, formatPrice(b.amount)])));
+  // Sans les montants, le texte d'un point n'a plus de sens : on garde son titre.
+  if (r.checks.length) out.push("## Déjà repéré par Atlas", r.checks.map((c) => `- ${c.title}${amounts ? `. ${fillAmounts(c, formatPrice)}` : ""}`).join("\n"));
+  return finish(out);
 }

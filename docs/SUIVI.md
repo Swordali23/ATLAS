@@ -8,6 +8,8 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Import CSV et Excel de n'importe quelle banque, colonnes à la main en secours, doublons, solde, annulation
 - Catégories libres, classement automatique qui apprend, budgets par catégorie avec report
 - Bilan d'un mois ou d'une période, abonnements repérés, échéances
+- « À vérifier » et « Où économiser » sur le Bilan, sans IA (`src/lib/checks.ts`) : paiement en double, montant inhabituel, abonnement qui augmente, catégorie au-dessus de sa moyenne, frais bancaires, abonnements semblables, petits achats. « C'est normal » écarte un point. Rappel sur l'Accueil.
+- Résumé des dépenses à copier dans Claude (avec ou sans les montants)
 - Patrimoine : comptes, immobilier, crédits, rapport PDF
 - Investissements : cours, opérations, dividendes, alertes, analyse, assurance vie, résumé à copier dans Claude (avec ou sans les montants)
 - Objectifs, simulateurs (immobilier, épargne, retraite), recherche `Ctrl K`

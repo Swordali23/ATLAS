@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, CalendarRange, CircleCheck, FileUp, SlidersHorizontal, Tag } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, CalendarRange, CircleCheck, ClipboardCopy, FileUp, SlidersHorizontal, Tag } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { useCategories } from "@/components/category-picker";
 import { ChartTable, FLOW, FlowBars, Legend, SpendCurve } from "@/components/charts";
+import { CopyDialog } from "@/components/copy-dialog";
 import { IconTile } from "@/components/icon";
 import { Page } from "@/components/layout/page";
 import { MonthNav } from "@/components/month-nav";
@@ -16,10 +17,12 @@ import { Field, Input, Select } from "@/components/ui/fields";
 import { useApi } from "@/lib/client";
 import { addMonths, currentMonth, formatDay, formatDayShort, formatMonth, formatPeriod, isValidDay, monthEnd, monthOf, monthStart, today } from "@/lib/dates";
 import { formatPercent } from "@/lib/money";
+import { expensesSummary } from "@/lib/summary";
 import { plural } from "@/lib/text";
 import type { BudgetDto, ReportDto } from "@/lib/server/queries";
 import type { AccountDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
+import { ChecksCards } from "./checks";
 
 type Preset = "month" | "3m" | "6m" | "year" | "12m" | "custom";
 const PRESETS: { value: Preset; label: string }[] = [{ value: "month", label: "Un mois" }, { value: "3m", label: "3 derniers mois" }, { value: "6m", label: "6 derniers mois" }, { value: "year", label: "Cette année" }, { value: "12m", label: "12 derniers mois" }, { value: "custom", label: "Autre période" }];
@@ -40,13 +43,16 @@ export function ReportPage() {
   const { data, error, mutate } = useApi<ReportDto>(from <= to ? `/api/report?from=${from}&to=${to}${account ? `&account=${account}` : ""}` : null);
   const { data: budget } = useApi<BudgetDto>(wholeMonth ? `/api/budget?month=${wholeMonth}` : null);
   const { data: accounts } = useApi<AccountDto[]>("/api/accounts");
+  const [copying, setCopying] = React.useState(false);
 
   return (
     <Page title="Bilan" intro={formatPeriod(from, to)} actions={<>
       <Select label="Période" className="w-auto min-w-44" value={preset} onChange={(p) => { const r = range(p); setCustom(p === "custom"); if (r) go(...r); }} options={PRESETS} />
       {preset === "month" && wholeMonth && <MonthNav value={wholeMonth} onChange={(m) => go(monthStart(m), monthEnd(m))} />}
       {(accounts?.length ?? 0) > 1 && <Select label="Compte" className="w-auto min-w-40" value={account || "all"} onChange={(v) => go(from, to, v === "all" ? "" : v)} options={[{ value: "all", label: "Tous les comptes" }, ...accounts!.map((a) => ({ value: a.id, label: a.name }))]} />}
+      {!!data?.expenses.length && <Button variant="secondary" onClick={() => setCopying(true)}><ClipboardCopy />Copier pour Claude</Button>}
     </>}>
+      {copying && data && <CopyDialog build={(amounts) => expensesSummary(data, { amounts })} note="Relisez-le : le libellé d’un virement peut contenir le nom de quelqu’un." onOpenChange={setCopying} />}
       {preset === "custom" && <CustomPeriod from={from} to={to} onChange={go} />}
       {imported && data && <Notice tone="good" icon={CircleCheck}><div className="flex flex-wrap items-center justify-between gap-2"><span>Relevé importé. Voici où est passé votre argent.</span><Button asChild size="sm" variant="secondary"><Link href="/budget"><SlidersHorizontal />Fixer mes budgets</Link></Button></div></Notice>}
       {from > to ? <Card><Empty icon={CalendarRange} title="La date de début est après la date de fin">Corrigez l’une des deux dates pour voir le bilan.</Empty></Card> : error && !data ? <Card><ErrorState error={error} retry={() => mutate()} /></Card> : !data ? <><Skeleton className="h-36 rounded-2xl" /><Skeleton className="h-96 rounded-2xl" /></>
@@ -106,6 +112,7 @@ function Content({ r, budget, account }: { r: ReportDto; budget?: number; accoun
         </div>
       </Card>
       {r.uncategorized > 0 && <Notice tone="warn" icon={Tag}><div className="flex flex-wrap items-center justify-between gap-2"><span>{plural(r.uncategorized, "opération n’est pas classée", "opérations ne sont pas classées")} : classez-les pour un bilan plus juste.</span><Button asChild size="sm" variant="secondary"><Link href={`/transactions?${new URLSearchParams({ categorie: "Autre", du: r.from, au: r.to, ...(account && { compte: account }) })}`}>Classer</Link></Button></div></Notice>}
+      <ChecksCards checks={r.checks} pastMonths={r.pastMonths} />
       <div className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
         <Card><CardHeader title="Dépenses par catégorie" hint="Cliquez pour voir le détail." />
           <ul className="px-2 py-3">{shown.map((c) => { const k = find(c.name, "expense"); return (
@@ -118,7 +125,7 @@ function Content({ r, budget, account }: { r: ReportDto; budget?: number; accoun
         </Card>
         <div className="space-y-5">
           {r.incomes.length > 0 && <Card className="pb-3"><CardHeader title="Revenus" /><ul className="px-2 pt-2">{r.incomes.map((c) => { const k = find(c.name, "income"); return <li key={c.name}><Link href={link(c.name, "income")} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-sunken/60"><IconTile size="sm" icon={k?.icon ?? "tag"} color={k?.color ?? "gray"} /><span className="flex-1 truncate">{c.name}</span><Money value={c.total} className="font-semibold" /></Link></li>; })}</ul></Card>}
-          <Card className="pb-3"><CardHeader title="Où l’argent est parti" hint="Les commerçants les plus coûteux." /><ul className="px-2 pt-2">{r.merchants.map((x) => <li key={x.key}><Link href={`/transactions?${new URLSearchParams({ q: x.key, type: "expense", du: r.from, au: r.to, ...(account && { compte: account }) })}`} className="flex items-baseline gap-3 rounded-xl px-3 py-1.5 hover:bg-sunken/60"><span className="min-w-0 flex-1 truncate">{x.name}</span>{x.count > 1 && <span className="num text-sm text-muted">{x.count} fois</span>}<Money value={x.total} className="font-semibold" /></Link></li>)}</ul></Card>
+          <Card className="pb-3"><CardHeader title="Où l’argent est parti" hint="Les commerçants les plus coûteux." /><ul className="px-2 pt-2">{r.merchants.slice(0, 8).map((x) => <li key={x.key}><Link href={`/transactions?${new URLSearchParams({ q: x.key, type: "expense", du: r.from, au: r.to, ...(account && { compte: account }) })}`} className="flex items-baseline gap-3 rounded-xl px-3 py-1.5 hover:bg-sunken/60"><span className="min-w-0 flex-1 truncate">{x.name}</span>{x.count > 1 && <span className="num text-sm text-muted">{x.count} fois</span>}<Money value={x.total} className="font-semibold" /></Link></li>)}</ul></Card>
         </div>
       </div>
       <div className="grid items-start gap-5 lg:grid-cols-2">

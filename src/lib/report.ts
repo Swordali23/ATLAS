@@ -2,7 +2,7 @@ import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthSt
 import { cleanLabel, merchantKey } from "@/lib/import/labels";
 import { round2, sum } from "@/lib/money";
 
-export interface ReportTx { id: string; date: Day; type: string; amount: number; category: string; description: string }
+export interface ReportTx { id: string; date: Day; type: string; amount: number; category: string; description: string; accountId?: string }
 /** Catégorie hors dépenses et revenus ; « savings » pour l'argent mis de côté. */
 export interface NeutralLookup { (category: string, type: string): boolean | "savings" }
 

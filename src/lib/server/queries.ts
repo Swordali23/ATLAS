@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { budgetFor, budgetState, carryOver, daysLeft, monthProgress, suggestBudget } from "@/lib/budget";
 import { FALLBACK_CATEGORY, SAVINGS_CATEGORY } from "@/lib/categories";
+import { checkExpenses, historyStart } from "@/lib/checks";
 import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthStart, today, toDate, toDay, type Day, type Month } from "@/lib/dates";
 import { round2, sum } from "@/lib/money";
 import { byCategory, cumulative, monthlySeries, previousPeriod, topMerchants, totals, type ReportTx } from "@/lib/report";
@@ -43,7 +44,7 @@ export async function loadTx(from: Day, to: Day, accountId?: string): Promise<Re
   const euros = await euroConverter();
   const rows = await prisma.transaction.findMany({
     where: { date: { gte: toDate(from), lte: toDate(to) }, ...(accountId && { accountId }) },
-    select: { id: true, date: true, type: true, amount: true, category: true, description: true, account: { select: { currency: true } } },
+    select: { id: true, date: true, type: true, amount: true, category: true, description: true, accountId: true, account: { select: { currency: true } } },
     orderBy: { date: "asc" },
   });
   return rows.map(({ account, ...r }) => ({ ...r, amount: euros(r.amount, account.currency), date: toDay(r.date) }));
@@ -109,13 +110,30 @@ export async function getBudget(month: Month) {
 }
 export type BudgetDto = Awaited<ReturnType<typeof getBudget>>;
 
+const DISMISSED = "checks:dismissed";
+export async function dismissedChecks(): Promise<string[]> {
+  const s = await prisma.setting.findUnique({ where: { key: DISMISSED } });
+  return s ? (JSON.parse(s.value) as string[]) : [];
+}
+
+/** « C'est normal » : le point ne revient plus. Les 500 derniers sont gardés. */
+export async function dismissCheck(id: string, dismissed: boolean) {
+  const others = (await dismissedChecks()).filter((x) => x !== id);
+  const value = JSON.stringify((dismissed ? [...others, id] : others).slice(-500));
+  await prisma.setting.upsert({ where: { key: DISMISSED }, update: { value }, create: { key: DISMISSED, value } });
+}
+
 // ─── Bilan d'une période ─────────────────────────────────────────────────────
 
 export async function getReport(from: Day, to: Day, accountId?: string) {
-  const isNeutral = await neutralLookup();
   const before = previousPeriod(from, to);
-  const txs = await loadTx(from, to, accountId);
-  const old = await loadTx(before.from, before.to, accountId);
+  const since = [historyStart(from), before.from].sort()[0];
+  const [isNeutral, all, slugs, dismissed] = await Promise.all([
+    neutralLookup(), loadTx(since, to, accountId),
+    prisma.category.findMany({ where: { kind: "expense", slug: { in: ["Frais bancaires", "Abonnements", "Sport", "Loisirs"] } }, select: { slug: true, name: true } }), dismissedChecks(),
+  ]);
+  const txs = all.filter((t) => t.date >= from), old = all.filter((t) => t.date >= before.from && t.date <= before.to);
+  const checks = checkExpenses({ txs: all, from, to, today: today(), isNeutral, account: accountId, names: { fees: slugs.find((c) => c.slug === "Frais bancaires")?.name, subscriptions: slugs.filter((c) => c.slug !== "Frais bancaires").map((c) => c.name), fallback: FALLBACK_CATEGORY } });
   // Période en cours : on compare avec l'avant arrêté au même jour, pas avec un mois entier.
   const now = today(), partial = from <= now && now < to;
   const until = partial ? [addDays(before.from, daysBetween(from, now)), before.to].sort()[0] : before.to;
@@ -128,7 +146,8 @@ export async function getReport(from: Day, to: Day, accountId?: string) {
     totals: totals(txs, isNeutral),
     expenses: byCategory(txs, "expense", isNeutral).map((c) => ({ ...c, previous: prevCats.get(c.name) ?? 0 })),
     incomes: byCategory(txs, "income", isNeutral),
-    merchants: topMerchants(txs, isNeutral),
+    merchants: topMerchants(txs, isNeutral, 20),
+    checks: checks.list.filter((c) => !dismissed.includes(c.id)), subscriptions: checks.subscriptions, pastMonths: checks.months,
     biggest: txs.filter((t) => t.type === "expense" && !isNeutral(t.category, t.type)).sort((a, b) => b.amount - a.amount).slice(0, 6),
     uncategorized: txs.filter((t) => t.category === FALLBACK_CATEGORY && t.type !== "transfer").length,
     months: months.length > 1 ? monthlySeries(txs, months[0], months[months.length - 1], isNeutral) : [],
