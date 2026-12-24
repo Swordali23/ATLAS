@@ -39,7 +39,9 @@ Le dépôt contient **uniquement du code**.
 - Montants en `Float`, arrondis avec `round2` et `sum`. Dans une opération, `amount` est positif et `type` donne le sens.
 - Une opération désigne sa catégorie par son nom. Renommer une catégorie met à jour les opérations, les règles et les échéances.
 - Une catégorie `isNeutral` (Épargne, Virement interne) n'est ni une dépense ni un revenu.
+- Le code reconnaît une catégorie par défaut à son `slug`, jamais à son nom, qui peut changer (sauf « Autre », figée).
 - Une ligne de budget vaut à partir de son mois, jusqu'à la suivante.
+- Bilans et budgets sont en euros : un compte en devise passe par `euroConverter()`.
 - Cours : Yahoo Finance ou CoinGecko, puis dernier cours connu, puis prix de revient. L'écran dit toujours lequel est affiché.
 
 ## 5. Interface
@@ -48,6 +50,7 @@ Le dépôt contient **uniquement du code**.
 - Chaque écran a son chargement, son état vide (avec l'action suivante) et son erreur.
 - Couleurs : variables de `src/app/globals.css`, jamais de code couleur dans un composant. Tester clair et sombre.
 - Montants affichés avec `Money` ou `useMoney`, pour que « masquer les montants » marche partout.
+- Une modification partielle se lit avec `patch(schema)`, qui n'ajoute pas de valeur par défaut aux champs absents.
 - Lectures avec `useApi`, écritures avec `save` (qui rafraîchit l'écran). Suppression confirmée par `useConfirm`, sauf si elle s'annule facilement.
 - Tout marche au clavier et sur un écran de 390 px de large.
 - Un graphique a un titre, une légende s'il a plusieurs séries, et ses chiffres en tableau.

@@ -10,7 +10,7 @@ import { AmountInput, Field, fromNumber, Input, Select, Textarea, toNumber } fro
 import { categorize, slugNames } from "@/lib/categorize";
 import { save, useApi } from "@/lib/client";
 import { today } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
+import { useMoney } from "@/components/privacy";
 import type { TxDto } from "@/lib/server/queries";
 import type { AccountDto } from "@/lib/server/wealth";
 import { AccountDialog } from "@/components/wealth/account-dialog";
@@ -29,6 +29,7 @@ function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void;
   const { data: accounts } = useApi<AccountDto[]>("/api/accounts");
   const { find, all: categories } = useCategories();
   const confirm = useConfirm();
+  const m = useMoney();
   const init = tx ?? draft;
   const [type, setType] = React.useState<Type>(init?.type ?? "expense");
   const [amount, setAmount] = React.useState(fromNumber(init?.amount));
@@ -57,7 +58,7 @@ function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void;
     date: date ? null : "Choisissez une date.",
   };
   const show = (e: string | null) => (tried ? e : null);
-  const options = (accounts ?? []).map((a) => ({ value: a.id, label: a.name, hint: formatMoney(a.balance, a.currency) }));
+  const options = (accounts ?? []).map((a) => ({ value: a.id, label: a.name, hint: m.full(a.balance, a.currency) }));
 
   const submit = async () => {
     setTried(true);
@@ -67,7 +68,7 @@ function Form({ onOpenChange, tx, draft }: { onOpenChange: (v: boolean) => void;
     const body = { type, amount: value!, description: label, category: type === "transfer" ? "Virement interne" : category || "Autre", date, accountId, toAccountId: type === "transfer" ? target : null, notes: notes.trim() || null };
     await save(tx ? "PATCH" : "POST", tx ? `/api/transactions/${tx.id}` : "/api/transactions", body);
     try { localStorage.setItem(LAST, accountId); } catch { /* */ }
-    toast.success(tx ? "Opération modifiée" : `${formatMoney(value!)} ajoutés`);
+    toast.success(tx ? "Opération modifiée" : `${{ expense: "Dépense", income: "Revenu", transfer: "Virement" }[type]} de ${m.full(value!, accounts?.find((a) => a.id === accountId)?.currency)} : c’est noté`);
     if (tx && type !== "transfer" && body.category !== tx.category) void offerRule(tx.rawLabel ?? body.description, type, body.category);
   };
 

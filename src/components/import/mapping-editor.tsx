@@ -40,7 +40,7 @@ export function MappingEditor({ file, table, statement, busy, onApply, onCancel 
 
   return (
     <Card>
-      <CardHeader title="Où sont les informations ?" hint={`Atlas n’a pas tout reconnu dans ${file}. Indiquez les colonnes une fois, il s’en souviendra.`} />
+      <CardHeader title="Où sont les informations ?" hint={statement.rows.length ? `Colonnes lues dans ${file}. Corrigez-les si besoin, Atlas s’en souviendra.` : `Atlas n’a pas tout reconnu dans ${file}. Indiquez les colonnes une fois, il s’en souviendra.`} />
       <div className="mx-5 mt-4 overflow-x-auto rounded-xl border border-line">
         <table className="w-full text-sm"><tbody>{table.slice(0, Math.max(8, headerIndex + 4)).map((r, i) => (
           <tr key={i} className={cn("border-b border-line last:border-0", i === headerIndex && "bg-primary-soft font-medium text-primary", i < headerIndex && "opacity-45")}>

@@ -8,6 +8,7 @@
 :root {
   color-scheme: light;
   --bg: #f2f5f4;
+  --overlay: rgb(11 20 19 / 0.45);
   --surface: #ffffff;
   --sunken: #e9eeec;
   --ink: #10201f;
@@ -43,6 +44,7 @@
 .dark {
   color-scheme: dark;
   --bg: #0b1413;
+  --overlay: rgb(0 0 0 / 0.6);
   --surface: #14201f;
   --sunken: #1d2b2a;
   --ink: #e6eeec;
@@ -76,6 +78,7 @@
 
 @theme inline {
   --color-bg: var(--bg);
+  --color-overlay: var(--overlay);
   --color-surface: var(--surface);
   --color-sunken: var(--sunken);
   --color-ink: var(--ink);

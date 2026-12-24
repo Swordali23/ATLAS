@@ -8,13 +8,19 @@ import { errorMessage } from "@/lib/client";
 import { Notice } from "./basics";
 import { Button } from "./button";
 
+/** Rend la main à l'élément d'où la fenêtre a été ouverte. */
+function Content(p: React.ComponentProps<typeof D.Content>) {
+  const [opener] = React.useState(() => document.activeElement);
+  return <D.Content {...p} onCloseAutoFocus={(e) => { e.preventDefault(); const back = opener?.isConnected && opener !== document.body ? opener : document.getElementById("contenu"); (back as HTMLElement | null)?.focus({ preventScroll: true }); }} />;
+}
+
 /** Fenêtre centrée sur ordinateur, panneau qui monte du bas sur téléphone. */
-export function Dialog({ open, onOpenChange, title, description, children, className }: { open: boolean; onOpenChange: (v: boolean) => void; title: React.ReactNode; description?: React.ReactNode; children: React.ReactNode; className?: string }) {
+export function Dialog({ open, onOpenChange, title, description, children, className, keepOpen }: { open: boolean; onOpenChange: (v: boolean) => void; title: React.ReactNode; description?: React.ReactNode; children: React.ReactNode; className?: string; keepOpen?: boolean }) {
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-50 animate-fade bg-[#0b1413]/45 backdrop-blur-[2px]" />
-        <D.Content {...(!description && { "aria-describedby": undefined })} className={cn(
+        <D.Overlay className="fixed inset-0 z-50 animate-fade bg-overlay backdrop-blur-[2px]" />
+        <Content onInteractOutside={(e) => { if (keepOpen) e.preventDefault(); }} {...(!description && { "aria-describedby": undefined })} className={cn(
           "fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] animate-sheet flex-col rounded-t-2xl bg-surface shadow-pop outline-none",
           "sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[88dvh] sm:w-[calc(100%-2rem)] sm:max-w-lg sm:animate-in sm:rounded-2xl", className)}>
           <div className="flex items-start justify-between gap-4 px-5 pb-1 pt-5 sm:px-6">
@@ -22,7 +28,7 @@ export function Dialog({ open, onOpenChange, title, description, children, class
             <D.Close asChild><Button variant="ghost" size="icon-sm" className="-mr-2 -mt-1" aria-label="Fermer"><X /></Button></D.Close>
           </div>
           {children}
-        </D.Content>
+        </Content>
       </D.Portal>
     </D.Root>
   );
@@ -38,6 +44,8 @@ export function FormDialog({ open, onOpenChange, title, description, submitLabel
 }) {
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  // Une saisie commencée ne se perd pas d'un clic à côté.
+  const [touched, setTouched] = React.useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); e.stopPropagation();
     if (pending || !canSubmit) return;
@@ -45,8 +53,8 @@ export function FormDialog({ open, onOpenChange, title, description, submitLabel
     try { await onSubmit(); onOpenChange(false); } catch (err) { setError(errorMessage(err)); } finally { setPending(false); }
   };
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) setError(null); onOpenChange(v); }} title={title} description={description} className={className}>
-      <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col" noValidate>
+    <Dialog open={open} onOpenChange={(v) => { if (!v) setError(null); onOpenChange(v); }} title={title} description={description} className={className} keepOpen={touched || pending}>
+      <form onChange={() => setTouched(true)} onSubmit={submit} className="flex min-h-0 flex-1 flex-col" noValidate>
         <DialogBody>{children}{error && <Notice tone="bad"><span role="alert">{error}</span></Notice>}</DialogBody>
         <DialogFooter>
           {onDelete && <Button variant="ghost" className="mr-auto text-bad hover:bg-bad-soft hover:text-bad" onClick={onDelete}>{deleteLabel}</Button>}

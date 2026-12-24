@@ -13,7 +13,7 @@ import { Badge, Card, CardHeader, Empty, ErrorState, Meter, Skeleton } from "@/c
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody } from "@/components/ui/dialog";
 import { Menu, MenuItem } from "@/components/ui/menu";
-import { errorMessage, useApi } from "@/lib/client";
+import { errorMessage, refresh, useApi } from "@/lib/client";
 import { formatDay, formatMonth, monthOf } from "@/lib/dates";
 import { schedule } from "@/lib/loans";
 import { formatPercent, sum } from "@/lib/money";
@@ -30,11 +30,12 @@ type Open = { kind: "account"; item: AccountDto | null } | { kind: "loan"; item:
 export function WealthPage() {
   const m = useMoney();
   const [open, setOpen] = React.useState<Open>(null);
-  const { data: net, error, mutate } = useApi<NetWorthDto>("/api/networth");
-  const { data: accounts } = useApi<AccountDto[]>("/api/accounts");
+  const { data: net, error: e1 } = useApi<NetWorthDto>("/api/networth");
+  const { data: accounts, error: e2 } = useApi<AccountDto[]>("/api/accounts");
   const { data: inv } = useApi<InvestmentsDto>("/api/investments");
-  const { data: loans } = useApi<LoanDto[]>("/api/loans");
-  const { data: estates } = useApi<RealEstateDto[]>("/api/realestate");
+  const { data: loans, error: e3 } = useApi<LoanDto[]>("/api/loans");
+  const { data: estates, error: e4 } = useApi<RealEstateDto[]>("/api/realestate");
+  const ready = net && accounts && loans && estates, error = e1 ?? e2 ?? e3 ?? e4;
   const close = () => setOpen(null);
   const add = <Menu trigger={<Button><Plus />Ajouter</Button>}><MenuItem onSelect={() => setOpen({ kind: "account", item: null })}><Wallet />Un compte ou un livret</MenuItem><MenuItem asChild><Link href="/investissements"><TrendingUp />Un placement</Link></MenuItem><MenuItem onSelect={() => setOpen({ kind: "estate", item: null })}><Building2 />Un bien immobilier</MenuItem><MenuItem onSelect={() => setOpen({ kind: "loan", item: null })}><HandCoins />Un crédit</MenuItem></Menu>;
   const classes = net ? Object.entries(net.classes).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]) : [];
@@ -43,7 +44,7 @@ export function WealthPage() {
 
   return (
     <Page title="Patrimoine" actions={<>{net && !net.empty && <PdfButton onError={(e) => toast.error(errorMessage(e))} />}{add}</>}>
-      {error && !net ? <Card><ErrorState error={error} retry={() => mutate()} /></Card> : !net || !accounts || !loans || !estates ? <><Skeleton className="h-80 rounded-2xl" /><Skeleton className="h-64 rounded-2xl" /></> : net.empty ? (
+      {error && !ready ? <Card><ErrorState error={error} retry={() => void refresh()} /></Card> : !ready ? <><Skeleton className="h-80 rounded-2xl" /><Skeleton className="h-64 rounded-2xl" /></> : net.empty ? (
         <Card><Empty icon={Landmark} title="Commencez par vos comptes" action={<Button onClick={() => setOpen({ kind: "account", item: null })}><Plus />Ajouter un compte</Button>}>Comptes, livrets, placements, immobilier et crédits : Atlas calcule ce que vous possédez vraiment.</Empty></Card>
       ) : (
         <>

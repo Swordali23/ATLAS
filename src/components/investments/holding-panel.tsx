@@ -7,11 +7,11 @@ import { PriceChart } from "@/components/charts";
 import { Money, useMoney } from "@/components/privacy";
 import { Segmented, Skeleton } from "@/components/ui/basics";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogBody } from "@/components/ui/dialog";
+import { Dialog, DialogBody, useConfirm } from "@/components/ui/dialog";
 import { AmountInput, Select, toNumber } from "@/components/ui/fields";
 import { errorMessage, save, useApi } from "@/lib/client";
 import { formatDay } from "@/lib/dates";
-import { formatPercent, formatPrice, formatQuantity } from "@/lib/money";
+import { formatPercent, formatPrice } from "@/lib/money";
 import type { HoldingDto, PortfolioDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +27,7 @@ export function HoldingPanel({ holding: h, portfolio, onOpenChange, onEdit, onOp
   const operations = portfolio.operations.filter((o) => o.symbol === h.symbol);
   const facts: [string, React.ReactNode][] = [
     ["Valeur", <Money key="v" value={h.value} />], ["Gain ou perte", <span key="g"><Money value={h.gain} sign tone /> <span className="text-sm text-muted">{formatPercent(h.gainPercent, { sign: true })}</span></span>],
-    ["Quantité", m.hidden ? "••••" : formatQuantity(h.quantity)], ["Prix de revient", formatPrice(h.averagePrice, h.currency)],
+    ["Quantité", m.quantity(h.quantity)], ["Prix de revient", formatPrice(h.averagePrice, h.currency)],
     ...(h.low52w && h.high52w ? [["Sur un an", `${formatPrice(h.low52w, h.priceCurrency)} à ${formatPrice(h.high52w, h.priceCurrency)}`] as [string, string]] : []),
   ];
   return (
@@ -66,10 +66,11 @@ function Alerts({ h }: { h: HoldingDto }) {
 
 const OP = { buy: "Achat", sell: "Vente", dividend: "Dividende", coupon: "Coupon" } as const;
 export function OperationList({ operations, named }: { operations: (PortfolioDto["operations"][number])[]; named?: boolean }) {
-  const [busy, setBusy] = React.useState<string | null>(null);
-  const remove = async (id: string) => { setBusy(id); try { await save("DELETE", `/api/operations/${id}`); toast.success("Opération annulée"); } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(null); } };
+  const m = useMoney();
+  const confirm = useConfirm();
+  const remove = (o: PortfolioDto["operations"][number]) => confirm({ title: "Annuler cette opération ?", text: `${OP[o.type]} ${o.name} du ${formatDay(o.date)}. ${o.type === "buy" || o.type === "sell" ? "La quantité, le prix de revient et les espèces du portefeuille reviennent comme avant." : "Le montant ne comptera plus dans vos revenus."}`, action: "Annuler l’opération", run: async () => { await save("DELETE", `/api/operations/${o.id}`); toast.success("Opération annulée"); } });
   return (
-    <ul className="mt-1 divide-y divide-line">{operations.map((o) => <li key={o.id} className="flex items-center gap-3 py-2"><span className="min-w-0 flex-1"><span className="block truncate"><span className="font-medium">{OP[o.type]}</span>{named && ` ${o.name}`}{(o.type === "buy" || o.type === "sell") && <span className="text-muted"> {formatQuantity(o.quantity)} à {formatPrice(o.price, o.currency)}</span>}</span><span className="text-sm text-muted">{formatDay(o.date)}{o.realized !== null && <>, plus-value <Money value={o.realized} currency={o.currency} sign tone /></>}</span></span>
-      <Money value={o.type === "buy" ? -o.total : o.total} sign className="font-semibold" /><Button size="icon-sm" variant="ghost" aria-label={`Annuler : ${OP[o.type]} ${o.name} du ${formatDay(o.date)}`} pending={busy === o.id} onClick={() => remove(o.id)}><Trash2 /></Button></li>)}</ul>
+    <ul className="mt-1 divide-y divide-line">{operations.map((o) => <li key={o.id} className="flex items-center gap-3 py-2"><span className="min-w-0 flex-1"><span className="block truncate"><span className="font-medium">{OP[o.type]}</span>{named && ` ${o.name}`}{(o.type === "buy" || o.type === "sell") && <span className="text-muted"> {m.quantity(o.quantity)} à {formatPrice(o.price, o.currency)}</span>}</span><span className="text-sm text-muted">{formatDay(o.date)}{o.realized !== null && <>, {o.realized < 0 ? "moins-value" : "plus-value"} <Money value={o.realized} currency={o.currency} sign tone /></>}</span></span>
+      <Money value={o.type === "buy" ? -o.total : o.total} sign className="font-semibold" /><Button size="icon-sm" variant="ghost" aria-label={`Annuler : ${OP[o.type]} ${o.name} du ${formatDay(o.date)}`} onClick={() => remove(o)}><Trash2 /></Button></li>)}</ul>
   );
 }

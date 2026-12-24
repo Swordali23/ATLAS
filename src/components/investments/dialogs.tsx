@@ -11,7 +11,7 @@ import { AmountInput, Field, fromNumber, Input, Select, toNumber } from "@/compo
 import { ColorRow, CURRENCIES } from "@/components/wealth/account-dialog";
 import { save, useApi } from "@/lib/client";
 import { today } from "@/lib/dates";
-import { formatPrice, formatQuantity } from "@/lib/money";
+import { formatPrice } from "@/lib/money";
 import type { HoldingDto, PortfolioDto } from "@/lib/server/wealth";
 import { ASSET_LABELS, SymbolSearch } from "./symbol-search";
 
@@ -117,9 +117,9 @@ export function OperationDialog({ portfolio, holding, initialType = "buy", onOpe
   return (
     <FormDialog open onOpenChange={onOpenChange} title="Enregistrer une opération" description={portfolio.name} submitLabel="Enregistrer" onSubmit={submit}>
       <Segmented<OpType> label="Type d’opération" className="w-full" value={type} onChange={setType} options={[{ value: "buy", label: "Achat" }, { value: "sell", label: "Vente" }, { value: "dividend", label: "Dividende" }]} />
-      {type === "buy" && !holding ? <Asset s={s} set={set} /> : holding ? <Asset s={s} set={set} locked /> : <Field label="Titre"><Select value={owned ? s.symbol : ""} onChange={(symbol) => { const h = portfolio.holdings.find((x) => x.symbol === symbol)!; set({ symbol, name: h.name, assetType: h.assetType }); }} options={portfolio.holdings.map((h) => ({ value: h.symbol, label: h.name, hint: formatQuantity(h.quantity) }))} /></Field>}
+      {type === "buy" && !holding ? <Asset s={s} set={set} /> : holding ? <Asset s={s} set={set} locked /> : <Field label="Titre"><Select value={owned ? s.symbol : ""} onChange={(symbol) => { const h = portfolio.holdings.find((x) => x.symbol === symbol)!; set({ symbol, name: h.name, assetType: h.assetType }); }} options={portfolio.holdings.map((h) => ({ value: h.symbol, label: h.name, hint: m.quantity(h.quantity) }))} /></Field>}
       {dividend ? <div className="grid grid-cols-2 gap-4"><Field label="Montant reçu"><AmountInput suffix={symbolOf(currency)} value={s.price} onValue={(v) => set({ price: v })} /></Field><Field label="Date"><Input type="date" value={s.date} max={today()} onChange={(e) => set({ date: e.target.value })} /></Field></div> : <>
-        <div className="grid grid-cols-2 gap-4"><Field label="Quantité" hint={type === "sell" && owned ? <button type="button" className="underline underline-offset-4" onClick={() => set({ quantity: fromNumber(owned.quantity) })}>Tout vendre ({formatQuantity(owned.quantity)})</button> : undefined}><AmountInput suffix="" value={s.quantity} onValue={(v) => set({ quantity: v })} /></Field><Field label="Prix par titre"><AmountInput suffix={symbolOf(currency)} value={s.price} onValue={(v) => set({ price: v })} placeholder={quote ? fromNumber(quote.price) : undefined} /></Field></div>
+        <div className="grid grid-cols-2 gap-4"><Field label="Quantité" hint={type === "sell" && owned ? <button type="button" className="underline underline-offset-4" onClick={() => set({ quantity: fromNumber(owned.quantity) })}>Tout vendre ({m.quantity(owned.quantity)})</button> : undefined}><AmountInput suffix="" value={s.quantity} onValue={(v) => set({ quantity: v })} /></Field><Field label="Prix par titre"><AmountInput suffix={symbolOf(currency)} value={s.price} onValue={(v) => set({ price: v })} placeholder={quote ? fromNumber(quote.price) : undefined} /></Field></div>
         <div className="grid grid-cols-2 gap-4"><Field label="Frais" optional><AmountInput suffix={symbolOf(currency)} value={s.fees} onValue={(v) => set({ fees: v })} /></Field><Field label="Date"><Input type="date" value={s.date} max={today()} onChange={(e) => set({ date: e.target.value })} /></Field></div></>}
       {!owned && s.symbol && type === "buy" && <Field label="Devise du prix"><Select value={currency} onChange={(c) => set({ currency: c })} options={CURRENCIES} /></Field>}
       {total > 0 && <p className="flex justify-between rounded-xl bg-sunken px-4 py-3"><span className="text-muted">{type === "buy" ? "Total payé" : "Total reçu"}</span><strong className="num font-semibold">{m.full(total, currency)}</strong></p>}

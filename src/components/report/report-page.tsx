@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, CircleCheck, FileUp, SlidersHorizontal, Tag } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, CalendarRange, CircleCheck, FileUp, SlidersHorizontal, Tag } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
@@ -14,7 +14,7 @@ import { Badge, Card, CardHeader, Empty, ErrorState, Meter, Notice, Skeleton } f
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/fields";
 import { useApi } from "@/lib/client";
-import { addMonths, currentMonth, formatDay, formatDayShort, formatMonth, formatPeriod, monthEnd, monthOf, monthStart, today } from "@/lib/dates";
+import { addMonths, currentMonth, formatDay, formatDayShort, formatMonth, formatPeriod, isValidDay, monthEnd, monthOf, monthStart, today } from "@/lib/dates";
 import { formatPercent } from "@/lib/money";
 import { plural } from "@/lib/text";
 import type { BudgetDto, ReportDto } from "@/lib/server/queries";
@@ -28,7 +28,8 @@ export function ReportPage() {
   const params = useSearchParams();
   const router = useRouter();
   const now = currentMonth();
-  const from = params.get("du") || monthStart(now), to = params.get("au") || monthEnd(now);
+  const day = (k: string, or: string) => { const v = params.get(k); return v && isValidDay(v) ? v : or; };
+  const from = day("du", monthStart(now)), to = day("au", monthEnd(now));
   const account = params.get("compte") ?? "", imported = params.get("import") === "1";
   const wholeMonth = from === monthStart(monthOf(from)) && to === monthEnd(monthOf(from)) ? monthOf(from) : null;
   const range = (p: Preset): [string, string] | null => p === "month" ? [monthStart(now), monthEnd(now)] : p === "3m" ? [monthStart(addMonths(now, -2)), monthEnd(now)] : p === "6m" ? [monthStart(addMonths(now, -5)), monthEnd(now)] : p === "12m" ? [monthStart(addMonths(now, -11)), monthEnd(now)] : p === "year" ? [`${now.slice(0, 4)}-01-01`, `${now.slice(0, 4)}-12-31`] : null;
@@ -46,12 +47,30 @@ export function ReportPage() {
       {preset === "month" && wholeMonth && <MonthNav value={wholeMonth} onChange={(m) => go(monthStart(m), monthEnd(m))} />}
       {(accounts?.length ?? 0) > 1 && <Select label="Compte" className="w-auto min-w-40" value={account || "all"} onChange={(v) => go(from, to, v === "all" ? "" : v)} options={[{ value: "all", label: "Tous les comptes" }, ...accounts!.map((a) => ({ value: a.id, label: a.name }))]} />}
     </>}>
-      {preset === "custom" && <div className="flex flex-wrap gap-3"><Field label="Du" className="w-44"><Input type="date" value={from} max={to} onChange={(e) => e.target.value && go(e.target.value, to)} /></Field><Field label="Au" className="w-44"><Input type="date" value={to} min={from} onChange={(e) => e.target.value && go(from, e.target.value)} /></Field></div>}
+      {preset === "custom" && <CustomPeriod from={from} to={to} onChange={go} />}
       {imported && data && <Notice tone="good" icon={CircleCheck}><div className="flex flex-wrap items-center justify-between gap-2"><span>Relevé importé. Voici où est passé votre argent.</span><Button asChild size="sm" variant="secondary"><Link href="/budget"><SlidersHorizontal />Fixer mes budgets</Link></Button></div></Notice>}
-      {error && !data ? <Card><ErrorState error={error} retry={() => mutate()} /></Card> : !data ? <><Skeleton className="h-36 rounded-2xl" /><Skeleton className="h-96 rounded-2xl" /></>
+      {from > to ? <Card><Empty icon={CalendarRange} title="La date de début est après la date de fin">Corrigez l’une des deux dates pour voir le bilan.</Empty></Card> : error && !data ? <Card><ErrorState error={error} retry={() => mutate()} /></Card> : !data ? <><Skeleton className="h-36 rounded-2xl" /><Skeleton className="h-96 rounded-2xl" /></>
         : !data.count ? <Card><Empty icon={FileUp} title="Aucune opération sur cette période" action={<Button asChild><Link href="/import">Importer un relevé</Link></Button>}>Choisissez une autre période, ou importez le relevé correspondant.</Empty></Card>
         : <Content r={data} budget={!account && budget && budget.allocated > 0 ? budget.available : undefined} account={account} />}
     </Page>
+  );
+}
+
+/** Les dates ne partent qu'une fois la saisie finie : au clavier, chaque chiffre donne une date provisoire. */
+function CustomPeriod({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
+  const [draft, setDraft] = React.useState({ from, to });
+  const [seen, setSeen] = React.useState(`${from}|${to}`);
+  if (seen !== `${from}|${to}`) { setSeen(`${from}|${to}`); setDraft({ from, to }); }
+  const valid = isValidDay(draft.from) && isValidDay(draft.to);
+  const wrong = valid && draft.from > draft.to;
+  const commit = () => { if (valid && !wrong && (draft.from !== from || draft.to !== to)) onChange(draft.from, draft.to); };
+  const field = (k: "from" | "to") => <Input type="date" value={draft[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} onBlur={commit} />;
+  return (
+    <form className="flex flex-wrap items-start gap-3" onSubmit={(e) => { e.preventDefault(); commit(); }}>
+      <Field label="Du" className="w-44">{field("from")}</Field>
+      <Field label="Au" className="w-44" error={wrong ? "Choisissez une date après le début." : null}>{field("to")}</Field>
+      <Button type="submit" variant="secondary" className="mt-[1.625rem]" disabled={!valid || wrong}>Afficher</Button>
+    </form>
   );
 }
 
@@ -77,7 +96,7 @@ function Content({ r, budget, account }: { r: ReportDto; budget?: number; accoun
       <Card className="p-5 sm:p-7">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div><p className="text-muted">Vous avez dépensé</p><p className="display text-5xl font-semibold sm:text-6xl">{m.round(t.expense)}</p>
-            <p className="mt-1 text-muted">{p.hasData ? <><Delta now={t.expense} before={p.expense} upIsBad />{" "}{Math.abs(t.expense - p.expense) >= 0.5 ? "qu’" : "Autant qu’"}{p.partial ? "à la même date de la période d’avant" : "sur la période d’avant"} ({formatPeriod(p.from, p.to).toLowerCase()})</> : top ? <>Premier poste : {top.name}, {formatPercent(top.share, { digits: 0 })} du total</> : null}</p></div>
+            <p className="mt-1 text-muted">{p.hasData ? <>{!p.expense && t.expense ? "Rien dépensé " : Math.abs(t.expense - p.expense) >= 0.5 ? <><Delta now={t.expense} before={p.expense} upIsBad /> {p.partial ? "qu’" : "que "}</> : p.partial ? "Autant qu’" : "Autant que "}{p.partial ? "à la même date de la période d’avant" : "sur la période d’avant"} ({formatPeriod(p.from, p.to).toLowerCase()})</> : top ? <>Premier poste : {top.name}, {formatPercent(top.share, { digits: 0 })} du total</> : null}</p></div>
           <dl className="grid grid-cols-2 gap-x-10 gap-y-4 sm:flex">
             <div><dt className="text-sm text-muted">Revenus</dt><dd className="text-xl font-semibold"><Money value={t.income} round /></dd></div>
             <div><dt className="text-sm text-muted">{t.net >= 0 ? "Reste" : "Manque"}</dt><dd className={cn("text-xl font-semibold", t.net < 0 && "text-bad")}><Money value={Math.abs(t.net)} round /></dd></div>
@@ -86,7 +105,7 @@ function Content({ r, budget, account }: { r: ReportDto; budget?: number; accoun
           </dl>
         </div>
       </Card>
-      {r.uncategorized > 0 && <Notice tone="warn" icon={Tag}><div className="flex flex-wrap items-center justify-between gap-2"><span>{plural(r.uncategorized, "opération n’est pas classée", "opérations ne sont pas classées")} : classez-les pour un bilan plus juste.</span><Button asChild size="sm" variant="secondary"><Link href={`/transactions?categorie=Autre&du=${r.from}&au=${r.to}`}>Classer</Link></Button></div></Notice>}
+      {r.uncategorized > 0 && <Notice tone="warn" icon={Tag}><div className="flex flex-wrap items-center justify-between gap-2"><span>{plural(r.uncategorized, "opération n’est pas classée", "opérations ne sont pas classées")} : classez-les pour un bilan plus juste.</span><Button asChild size="sm" variant="secondary"><Link href={`/transactions?${new URLSearchParams({ categorie: "Autre", du: r.from, au: r.to, ...(account && { compte: account }) })}`}>Classer</Link></Button></div></Notice>}
       <div className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
         <Card><CardHeader title="Dépenses par catégorie" hint="Cliquez pour voir le détail." />
           <ul className="px-2 py-3">{shown.map((c) => { const k = find(c.name, "expense"); return (
@@ -99,7 +118,7 @@ function Content({ r, budget, account }: { r: ReportDto; budget?: number; accoun
         </Card>
         <div className="space-y-5">
           {r.incomes.length > 0 && <Card className="pb-3"><CardHeader title="Revenus" /><ul className="px-2 pt-2">{r.incomes.map((c) => { const k = find(c.name, "income"); return <li key={c.name}><Link href={link(c.name, "income")} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-sunken/60"><IconTile size="sm" icon={k?.icon ?? "tag"} color={k?.color ?? "gray"} /><span className="flex-1 truncate">{c.name}</span><Money value={c.total} className="font-semibold" /></Link></li>; })}</ul></Card>}
-          <Card className="pb-3"><CardHeader title="Où l’argent est parti" hint="Les commerçants les plus coûteux." /><ul className="px-2 pt-2">{r.merchants.map((x) => <li key={x.key}><Link href={`/transactions?${new URLSearchParams({ q: x.key, type: "expense", du: r.from, au: r.to })}`} className="flex items-baseline gap-3 rounded-xl px-3 py-1.5 hover:bg-sunken/60"><span className="min-w-0 flex-1 truncate">{x.name}</span>{x.count > 1 && <span className="num text-sm text-muted">{x.count} fois</span>}<Money value={x.total} className="font-semibold" /></Link></li>)}</ul></Card>
+          <Card className="pb-3"><CardHeader title="Où l’argent est parti" hint="Les commerçants les plus coûteux." /><ul className="px-2 pt-2">{r.merchants.map((x) => <li key={x.key}><Link href={`/transactions?${new URLSearchParams({ q: x.key, type: "expense", du: r.from, au: r.to, ...(account && { compte: account }) })}`} className="flex items-baseline gap-3 rounded-xl px-3 py-1.5 hover:bg-sunken/60"><span className="min-w-0 flex-1 truncate">{x.name}</span>{x.count > 1 && <span className="num text-sm text-muted">{x.count} fois</span>}<Money value={x.total} className="font-semibold" /></Link></li>)}</ul></Card>
         </div>
       </div>
       <div className="grid items-start gap-5 lg:grid-cols-2">
