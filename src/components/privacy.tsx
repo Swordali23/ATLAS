@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { formatCompact, formatMoney, formatMoneyRound, formatPrice, formatQuantity } from "@/lib/money";
+import { axisFormat, formatMoney, formatMoneyRound, formatPrice, formatQuantity } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 const KEY = "atlas-privacy";
@@ -22,7 +22,7 @@ export function useMoney() {
   return React.useMemo(() => ({
     full: (n: number, currency?: string) => (hidden ? DOTS : formatMoney(n, currency)),
     round: (n: number, currency?: string) => (hidden ? DOTS : formatMoneyRound(n, currency)),
-    compact: (n: number) => (hidden ? DOTS : formatCompact(n)),
+    axis: (ticks: number[]) => (hidden ? () => DOTS : axisFormat(ticks)),
     quantity: (n: number) => (hidden ? DOTS : formatQuantity(n)),
     price: (n: number, currency?: string) => formatPrice(n, currency),
     hidden,

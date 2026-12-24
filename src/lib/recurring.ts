@@ -91,3 +91,26 @@ export function detectRecurring(operations: Occurrence[], today: Day): Detected[
   }
   return found.sort((a, b) => monthlyCost(b.amount, b.frequency) - monthlyCost(a.amount, a.frequency));
 }
+
+export interface Planned { type: string; amount: number; frequency: Frequency; startDate: Day; nextDue: Day; isActive: boolean }
+export interface Forecast { end: number; low: number; lowDate: Day; count: number }
+
+/** Solde attendu d'un compte jusqu'à `until`, d'après ses seules échéances. Les mouvements d'un même jour se compensent. */
+export function forecast(balance: number, items: Planned[], today: Day, until: Day): Forecast {
+  const days = new Map<Day, number>();
+  let count = 0;
+  for (const i of items) {
+    if (!i.isActive) continue;
+    for (const d of dueDates(i.nextDue, i.frequency, until, Number(i.startDate.slice(8)))) {
+      if (d <= today) continue;
+      days.set(d, (days.get(d) ?? 0) + (i.type === "income" ? i.amount : -i.amount));
+      count++;
+    }
+  }
+  let end = balance, low = balance, lowDate = today;
+  for (const [d, v] of [...days].sort((a, b) => a[0].localeCompare(b[0]))) {
+    end = round2(end + v);
+    if (end < low) { low = end; lowDate = d; }
+  }
+  return { end, low, lowDate, count };
+}

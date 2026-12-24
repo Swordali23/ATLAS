@@ -18,6 +18,7 @@ import { sum } from "@/lib/money";
 import { FREQUENCIES, monthlyCost, type Detected, type Frequency } from "@/lib/recurring";
 import type { AccountDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
+import { ForecastList } from "./forecast";
 
 export interface RecurringItem { id: string; accountId: string; type: "income" | "expense"; amount: number; description: string; category: string | null; frequency: Frequency; startDate: string; nextDue: string; isActive: boolean; autoApply: boolean; account: { name: string; currency: string } }
 export interface RecurringData { items: RecurringItem[]; detected: Detected[] }
@@ -46,11 +47,12 @@ export function RecurringPage() {
             {incoming > 0 && <div><p className="text-sm text-muted">Il rentre</p><p className="text-xl font-semibold">{m.round(incoming)}</p></div>}
             {incoming > 0 && <div><p className="text-sm text-muted">Il reste pour vivre et épargner</p><p className={cn("text-xl font-semibold", incoming < out && "text-bad")}>{m.round(incoming - out)}</p></div>}
           </Card>}
+          <ForecastList />
           {data.detected.length > 0 && <Card><CardHeader title={<span className="flex items-center gap-2"><Sparkles className="size-5 text-ochre" />Repérés dans vos opérations</span>} hint="Confirmez ceux que vous voulez suivre." />
-            <ul className="px-2 py-3">{data.detected.map((d) => <Line {...{ ...d, key: undefined }} key={d.key} wide right={<div className="flex gap-1"><Button size="sm" variant="soft" pending={busy === d.key} disabled={busy !== null} onClick={() => accept(d)}><Check />Suivre</Button><Button size="icon-sm" variant="ghost" aria-label={`Ignorer ${d.description}`} disabled={busy !== null} onClick={() => act(() => save("POST", "/api/recurring/dismiss", { key: d.key }), "Ignoré")}><X /></Button></div>}
+            <ul className="px-2 py-3">{data.detected.map((d) => <Line {...{ ...d, key: undefined }} key={d.key} wide right={<div className="flex w-full gap-1 pl-12 sm:w-auto sm:pl-0"><Button size="sm" variant="soft" pending={busy === d.key} disabled={busy !== null} onClick={() => accept(d)}><Check />Suivre</Button><Button size="icon-sm" variant="ghost" aria-label={`Ignorer ${d.description}`} disabled={busy !== null} onClick={() => act(() => save("POST", "/api/recurring/dismiss", { key: d.key }), "Ignoré")}><X /></Button></div>}
               note={<>{d.count} fois, dernière le {formatDayShort(d.lastDate)}{d.previousAmount !== null && d.amount > d.previousAmount && <Badge tone="warn" className="ml-2"><ArrowUpRight />Était à {m.full(d.previousAmount)}</Badge>}</>} />)}</ul></Card>}
           {data.items.length > 0 ? <Card><CardHeader title="Suivis" hint="Classés par date." /><ul className="px-2 py-3">{data.items.map((i) => (
-            <Line key={i.id} {...i} category={i.category ?? "Autre"} muted={!i.isActive} currency={i.account.currency} note={i.isActive ? <>{dueLabel(i.nextDue)}, {i.account.name}{!i.autoApply && " (rappel)"}</> : "En pause"} right={
+            <Line key={i.id} {...i} category={i.category ?? "Autre"} muted={!i.isActive} currency={i.account.currency} note={i.isActive ? <>{dueLabel(i.nextDue)}<span className="hidden sm:inline">, {i.account.name}</span>{i.autoApply && ", enregistrée automatiquement"}</> : "En pause"} right={
               <Menu trigger={<Button variant="ghost" size="icon-sm" aria-label={`Actions pour ${i.description}`}><Ellipsis /></Button>}>
                 <MenuItem onSelect={() => setDialog({ open: true, item: i, draft: null })}><Pencil />Modifier</MenuItem>
                 <MenuItem onSelect={() => act(() => save("PATCH", `/api/recurring/${i.id}`, { isActive: !i.isActive }), i.isActive ? "Mis en pause" : "Réactivé")}>{i.isActive ? <Pause /> : <Play />}{i.isActive ? "Mettre en pause" : "Réactiver"}</MenuItem>
@@ -67,8 +69,8 @@ function Line({ description, category, type, amount, frequency, note, right, mut
   const { find } = useCategories();
   const c = find(category, type);
   return (
-    <li className={cn("flex items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 hover:bg-sunken/60", wide && "flex-wrap", muted && "opacity-60")}><IconTile icon={c?.icon ?? "repeat"} color={c?.color ?? "gray"} />
-      <div className={cn("flex-1", wide ? "min-w-40" : "min-w-0")}><p className="truncate font-medium">{description}</p><p className="text-sm text-muted">{note}</p></div>
+    <li className={cn("flex items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2.5 hover:bg-sunken/60", wide && "flex-wrap sm:flex-nowrap", muted && "opacity-60")}><IconTile icon={c?.icon ?? "repeat"} color={c?.color ?? "gray"} />
+      <div className="min-w-0 flex-1"><p className="truncate font-medium">{description}</p><p className="text-sm text-muted">{note}</p></div>
       <div className="text-right"><Money value={type === "income" ? amount : -amount} sign currency={currency} className={cn("font-semibold", type === "income" && "text-good")} /><p className="text-sm text-muted">{FREQUENCIES[frequency].label.toLowerCase()}</p></div>{right}</li>
   );
 }

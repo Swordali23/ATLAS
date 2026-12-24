@@ -13,8 +13,8 @@ const SOURCES: Record<string, string> = { last: "dernier cours connu", manual: "
 const KINDS: Record<string, string> = { buy: "Achat", sell: "Vente", dividend: "Dividende", coupon: "Coupon" };
 const MAX_OPERATIONS = 40;
 
-// Espaces ordinaires : les espaces insécables se collent mal.
-const finish = (parts: string[]) => parts.join("\n\n").replace(/[\u00a0\u202f]/g, " ");
+// Espaces et signe moins ordinaires : ils se collent mieux.
+const finish = (parts: string[]) => parts.join("\n\n").replace(/[\u00a0\u202f]/g, " ").replace(/−/g, "-");
 const row = (cells: string[]) => `| ${cells.map((c) => c.replace(/\s*[|\n]\s*/g, " ")).join(" | ")} |`;
 const table = (head: string[], rows: string[][]) => [row(head), row(head.map(() => "---")), ...rows.map(row)].join("\n");
 

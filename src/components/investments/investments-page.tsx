@@ -3,7 +3,7 @@
 import { BellRing, CalendarClock, ClipboardCopy, CloudOff, Ellipsis, HandCoins, Pencil, Plus, RefreshCw, ShieldCheck, TrendingUp } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
-import { MonthBars, Sparkline } from "@/components/charts";
+import { ChartTable, MonthBars, NetCurve, Sparkline } from "@/components/charts";
 import { CopyDialog } from "@/components/copy-dialog";
 import { Dot } from "@/components/icon";
 import { Page } from "@/components/layout/page";
@@ -12,15 +12,16 @@ import { Badge, Card, CardHeader, Empty, ErrorState, Notice, Segmented, Skeleton
 import { Button } from "@/components/ui/button";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { useApi } from "@/lib/client";
-import { formatDay, formatDayShort, today } from "@/lib/dates";
+import { formatDay, formatDayShort, formatMonth, today } from "@/lib/dates";
 import { lifeInsurance } from "@/lib/holdings";
-import { formatPercent, formatPrice, sum } from "@/lib/money";
+import { formatMoneyRound, formatPercent, formatPrice, sum } from "@/lib/money";
+import { PORTFOLIO_LABELS } from "@/lib/portfolios";
 import { investmentsSummary } from "@/lib/summary";
 import { plural } from "@/lib/text";
-import type { HoldingDto, InvestmentsDto, PortfolioDto } from "@/lib/server/wealth";
+import type { HoldingDto, InvestmentsDto, NetWorthDto, PortfolioDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
 import { AnalysisView } from "./analysis-view";
-import { HoldingDialog, OperationDialog, PORTFOLIO_LABELS, PortfolioDialog } from "./dialogs";
+import { HoldingDialog, OperationDialog, PortfolioDialog } from "./dialogs";
 import { HoldingPanel, OperationList, SOURCE_NOTE } from "./holding-panel";
 
 type View = "portefeuilles" | "dividendes" | "analyse";
@@ -45,7 +46,7 @@ export function InvestmentsPage() {
   const target = current ? live(current) : null;
 
   return (
-    <Page title="Investissements" wide actions={<><Button variant="ghost" size="icon" aria-label="Actualiser les cours" onClick={() => mutate()}><RefreshCw className={cn(isValidating && "animate-spin")} /></Button>{!!data?.portfolios.length && <Button variant="secondary" onClick={() => setCopying(true)}><ClipboardCopy />Copier pour Claude</Button>}<Button onClick={() => setOpen({ kind: "portfolio", portfolio: null })}><Plus />Portefeuille</Button></>}>
+    <Page title="Investissements" actions={<><Button variant="ghost" size="icon" aria-label="Actualiser les cours" onClick={() => mutate()}><RefreshCw className={cn(isValidating && "animate-spin")} /></Button>{!!data?.portfolios.length && <Button variant="secondary" aria-label="Copier pour Claude" onClick={() => setCopying(true)}><ClipboardCopy />Copier<span className="-ml-1 hidden sm:inline">pour Claude</span></Button>}<Button onClick={() => setOpen({ kind: "portfolio", portfolio: null })}><Plus />Portefeuille</Button></>}>
       {error && !data ? <Card><ErrorState error={error} retry={() => mutate()} /></Card> : !data ? <><Skeleton className="h-36 rounded-2xl" /><Skeleton className="h-80 rounded-2xl" /></> : !data.portfolios.length ? (
         <Card><Empty icon={TrendingUp} title="Ajoutez votre premier portefeuille" action={<Button onClick={() => setOpen({ kind: "portfolio", portfolio: null })}><Plus />Ajouter un portefeuille</Button>}>PEA, compte-titres, crypto, assurance vie : vous indiquez vos lignes, Atlas suit les cours et calcule vos gains.</Empty></Card>
       ) : (
@@ -59,7 +60,7 @@ export function InvestmentsPage() {
           {data.offline ? <Notice tone="warn" icon={CloudOff}>Les cours ne sont pas accessibles pour le moment. Atlas affiche les derniers prix connus.</Notice> : data.missing.length > 0 && <Notice tone="warn" icon={CloudOff}>Pas de cours pour {data.missing.join(", ")}. Vérifiez le symbole, ou fixez le prix vous-même.</Notice>}
           {data.missingRates.length > 0 && <Notice tone="warn" icon={CloudOff}>Taux de change indisponible pour {data.missingRates.join(", ")} : ces montants sont comptés un pour un.</Notice>}
           <Segmented<View> label="Vue" value={view} onChange={(v) => router.replace(v === "portefeuilles" ? path : `${path}?vue=${v}`, { scroll: false })} options={[{ value: "portefeuilles", label: "Portefeuilles" }, { value: "dividendes", label: "Dividendes" }, { value: "analyse", label: "Analyse" }]} />
-          {view === "analyse" ? <AnalysisView /> : view === "dividendes" ? <DividendsView /> : data.portfolios.map((p) => <PortfolioCard key={p.id} p={p} onOpen={(kind, holding) => setOpen(kind === "portfolio" ? { kind, portfolio: p } : { kind, portfolio: p, holding })} />)}
+          {view === "analyse" ? <AnalysisView /> : view === "dividendes" ? <DividendsView /> : <><Evolution />{data.portfolios.map((p) => <PortfolioCard key={p.id} p={p} onOpen={(kind, holding) => setOpen(kind === "portfolio" ? { kind, portfolio: p } : { kind, portfolio: p, holding })} />)}</>}
         </>
       )}
       {copying && data && <CopyDialog build={(amounts) => investmentsSummary(data, { today: today(), amounts, labels: PORTFOLIO_LABELS })} onOpenChange={setCopying} />}
@@ -69,6 +70,16 @@ export function InvestmentsPage() {
       {current?.kind === "panel" && target?.p && target.h && <HoldingPanel holding={target.h} portfolio={target.p} onOpenChange={closePanel} onEdit={() => setOpen({ kind: "holding", portfolio: target.p!, holding: target.h })} onOperate={() => setOpen({ kind: "operation", portfolio: target.p!, holding: target.h })} />}
     </Page>
   );
+}
+
+/** Valeur des placements mois par mois. Rien à montrer tant qu'il n'y a pas quelques mois. */
+function Evolution() {
+  const m = useMoney();
+  const { data: net } = useApi<NetWorthDto>("/api/networth");
+  const first = net?.history.findIndex((d) => d.investments > 0) ?? -1;
+  const data = first < 0 ? [] : net!.history.slice(first);
+  if (data.length < 3) return null;
+  return <Card><CardHeader title="Évolution" hint="Valeur de tous vos placements, versements compris." /><div className="px-3 pt-4 sm:px-5"><NetCurve data={data} field="investments" height={220} /></div><ChartTable className="pt-2" caption="Valeur des placements par mois" head={["Mois", "Valeur"]} rows={[...data].reverse().map((d) => [formatMonth(d.month), m.round(d.investments)])} /></Card>;
 }
 
 function PortfolioCard({ p, onOpen }: { p: PortfolioDto; onOpen: (kind: "portfolio" | "holding" | "operation" | "panel", h: HoldingDto | null) => void }) {
@@ -116,7 +127,7 @@ function LifeInsurance({ p }: { p: PortfolioDto }) {
   const facts: [string, string][] = [["Assureur", av.assureur], ["Ouvert le", formatDay(av.dateOuverture)], ["Total versé", m.round(av.versementsTotal)], ["Frais de gestion", `${m.round((p.value * av.fraisGestion) / 100)} par an`], ...(av.tauxRendement ? [["Rendement", `${av.tauxRendement.toLocaleString("fr-FR")} % par an`] as [string, string]] : []), ["Impôt si vous retiriez tout", m.round(t.tax)]];
   return (
     <div className="px-5 pb-3 pt-4"><dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">{facts.map(([k, v]) => <div key={k}><dt className="text-sm text-muted">{k}</dt><dd className="font-semibold">{v}</dd></div>)}</dl>
-      <Notice className="mt-4" tone={t.mature ? "good" : "neutral"} icon={t.mature ? ShieldCheck : CalendarClock}>{t.mature ? `Contrat de plus de 8 ans : ${m.round(t.allowance)} de gains retirés par an sont exonérés d’impôt sur le revenu (le double pour un couple).` : `Encore ${left >= 12 ? plural(Math.floor(left / 12), "an") : ""}${left >= 12 && left % 12 ? " et " : ""}${left % 12 ? `${left % 12} mois` : ""} avant les 8 ans, qui ouvrent droit à l’abattement de 4 600 € par an sur les gains.`}</Notice></div>
+      <Notice className="mt-4" tone={t.mature ? "good" : "neutral"} icon={t.mature ? ShieldCheck : CalendarClock}>{t.mature ? `Contrat de plus de 8 ans : ${m.round(t.allowance)} de gains retirés par an sont exonérés d’impôt sur le revenu (le double pour un couple).` : `Encore ${left >= 12 ? plural(Math.floor(left / 12), "an") : ""}${left >= 12 && left % 12 ? " et " : ""}${left % 12 ? `${left % 12} mois` : ""} avant les 8 ans, qui ouvrent droit à l’abattement de ${formatMoneyRound(4600)} par an sur les gains.`}</Notice></div>
   );
 }
 

@@ -19,26 +19,36 @@ function nf(currency: string, digits: number) {
   return f;
 }
 
-export const formatMoney = (n: number, currency = "EUR") => nf(currency, 2).format(round2(n));
+/** Le vrai signe moins, de la largeur du plus. */
+const minus = (s: string) => s.replace(/-/g, "−");
+
+export const formatMoney = (n: number, currency = "EUR") => minus(nf(currency, 2).format(round2(n)));
 /** Sans centimes, pour les gros montants et les axes. */
-export const formatMoneyRound = (n: number, currency = "EUR") => nf(currency, 0).format(Math.round(n) || 0);
+export const formatMoneyRound = (n: number, currency = "EUR") => minus(nf(currency, 0).format(Math.round(n) || 0));
 /** Cours de bourse : garde les décimales utiles des petits prix. */
-export const formatPrice = (n: number, currency = "EUR") => nf(currency, Math.abs(n) > 0 && Math.abs(n) < 1 ? 4 : 2).format(n);
+export const formatPrice = (n: number, currency = "EUR") => minus(nf(currency, Math.abs(n) > 0 && Math.abs(n) < 1 ? 4 : 2).format(n));
 export const formatQuantity = (n: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 8 }).format(n);
 
 export function formatPercent(n: number, { sign = false, digits = 1 } = {}) {
-  return new Intl.NumberFormat("fr-FR", {
+  return minus(new Intl.NumberFormat("fr-FR", {
     style: "percent", maximumFractionDigits: digits, minimumFractionDigits: 0,
     signDisplay: sign ? "exceptZero" : "auto",
-  }).format(n);
+  }).format(n));
+}
+/** Part d'un total : une petite part n'est pas « 0 % ». */
+export const formatShare = (n: number) => (n > 0 && n < 0.005 ? "< 1\u00a0%" : formatPercent(n, { digits: 0 }));
+
+/** Étiquettes d'un axe : même unité partout, et assez de décimales pour ne pas répéter un nombre. */
+export function axisFormat(ticks: number[]): (n: number) => string {
+  const top = Math.max(0, ...ticks.map(Math.abs));
+  const [unit, name] = top >= 1_000_000 ? [1_000_000, "M€"] : top >= 10_000 ? [1_000, "k€"] : [1, "€"];
+  const digits = [0, 1, 2, 3].find((d) => ticks.every((t) => Math.abs((t / unit) * 10 ** d - Math.round((t / unit) * 10 ** d)) < 1e-6)) ?? 3;
+  const f = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: digits });
+  return (n) => (n === 0 ? "0\u00a0€" : `${minus(f.format(n / unit))}\u00a0${name}`);
 }
 
-export function formatCompact(n: number) {
-  const a = Math.abs(n);
-  if (a >= 1_000_000) return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(n / 1_000_000)} M€`;
-  if (a >= 10_000) return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(n / 1_000)} k€`;
-  return formatMoneyRound(n);
-}
+/** Texte saisi, avec ses espaces de milliers : « 400000 » → « 400 000 ». Autre chose qu'un nombre reste tel quel. */
+export const groupDigits = (s: string) => (/^-?\d{4,}(,\d*)?$/.test(s) ? s.replace(/\B(?=(\d{3})+(?=,|$))/g, "\u202f") : s);
 
 /**
  * Lit un montant tapé à la main ou venant d'un relevé : « 1 234,56 € », « -1.234,56 »,

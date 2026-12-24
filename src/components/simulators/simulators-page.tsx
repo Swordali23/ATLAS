@@ -76,7 +76,7 @@ function Mortgage({ saved, income }: { saved: Form | null; income: number }) {
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[2fr_3fr]">
       <Card className="space-y-4 p-5">
-        <div className="grid grid-cols-2 gap-4"><Field label="Revenus nets par mois"><AmountInput value={s.income} onValue={(income) => set({ income })} /></Field><Field label="Crédits en cours"><AmountInput value={s.charges} onValue={(charges) => set({ charges })} placeholder="0" /></Field></div>
+        <div className="grid grid-cols-2 items-end gap-4"><Field label="Revenus nets par mois"><AmountInput value={s.income} onValue={(income) => set({ income })} /></Field><Field label="Crédits en cours"><AmountInput value={s.charges} onValue={(charges) => set({ charges })} placeholder="0" /></Field></div>
         <hr className="border-line" />
         <div className="grid grid-cols-2 gap-4"><Field label="Prix du bien"><AmountInput value={s.price} onValue={(price) => set({ price })} /></Field><Field label="Apport"><AmountInput value={s.down} onValue={(down) => set({ down })} /></Field><Field label="Logement"><Select value={s.kind} onChange={(kind) => set({ kind })} options={[{ value: "ancien", label: "Ancien" }, { value: "neuf", label: "Neuf" }]} /></Field><Field label="Travaux"><AmountInput value={s.works} onValue={(works) => set({ works })} placeholder="0" /></Field></div>
         <hr className="border-line" />

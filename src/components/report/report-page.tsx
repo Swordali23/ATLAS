@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/fields";
 import { useApi } from "@/lib/client";
 import { addMonths, currentMonth, formatDay, formatDayShort, formatMonth, formatPeriod, isValidDay, monthEnd, monthOf, monthStart, today } from "@/lib/dates";
-import { formatPercent } from "@/lib/money";
+import { formatPercent, formatShare } from "@/lib/money";
 import { expensesSummary } from "@/lib/summary";
 import { plural } from "@/lib/text";
 import type { BudgetDto, ReportDto } from "@/lib/server/queries";
@@ -50,7 +50,7 @@ export function ReportPage() {
       <Select label="Période" className="w-auto min-w-44" value={preset} onChange={(p) => { const r = range(p); setCustom(p === "custom"); if (r) go(...r); }} options={PRESETS} />
       {preset === "month" && wholeMonth && <MonthNav value={wholeMonth} onChange={(m) => go(monthStart(m), monthEnd(m))} />}
       {(accounts?.length ?? 0) > 1 && <Select label="Compte" className="w-auto min-w-40" value={account || "all"} onChange={(v) => go(from, to, v === "all" ? "" : v)} options={[{ value: "all", label: "Tous les comptes" }, ...accounts!.map((a) => ({ value: a.id, label: a.name }))]} />}
-      {!!data?.expenses.length && <Button variant="secondary" onClick={() => setCopying(true)}><ClipboardCopy />Copier pour Claude</Button>}
+      {!!data?.expenses.length && <Button variant="secondary" aria-label="Copier pour Claude" onClick={() => setCopying(true)}><ClipboardCopy />Copier<span className="-ml-1 hidden sm:inline">pour Claude</span></Button>}
     </>}>
       {copying && data && <CopyDialog build={(amounts) => expensesSummary(data, { amounts })} note="Relisez-le : le libellé d’un virement peut contenir le nom de quelqu’un." onOpenChange={setCopying} />}
       {preset === "custom" && <CustomPeriod from={from} to={to} onChange={go} />}
@@ -119,7 +119,7 @@ function Content({ r, budget, account }: { r: ReportDto; budget?: number; accoun
             <li key={c.name}><Link href={link(c.name, "expense")} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-sunken/60"><IconTile icon={k?.icon ?? "tag"} color={k?.color ?? "gray"} />
               <span className="min-w-0 flex-1"><span className="flex items-baseline justify-between gap-3"><span className="truncate font-medium">{c.name}</span><Money value={c.total} className="font-semibold" /></span>
                 <Meter className="my-1.5 h-2" label={`${c.name}, ${formatPercent(c.share, { digits: 0 })} des dépenses`} value={c.total} max={max} color={`var(--c-${k?.color ?? "gray"})`} />
-                <span className="flex justify-between gap-3 text-sm text-muted"><span>{formatPercent(c.share, { digits: 0 })}, {plural(c.count, "opération")}</span>{p.hasData && (c.previous ? <Delta now={c.total} before={c.previous} upIsBad /> : !p.partial && <Badge>Nouveau</Badge>)}</span></span></Link></li>); })}</ul>
+                <span className="flex justify-between gap-3 text-sm text-muted"><span>{formatShare(c.share)}, {plural(c.count, "opération")}</span>{p.hasData && (c.previous ? <Delta now={c.total} before={c.previous} upIsBad /> : !p.partial && <Badge>Nouveau</Badge>)}</span></span></Link></li>); })}</ul>
           {r.expenses.length > 10 && <div className="px-5 pb-4"><Button variant="ghost" size="sm" onClick={() => setAll(!all)}>{all ? "Voir moins" : `Voir les ${r.expenses.length} catégories`}</Button></div>}
           {!r.expenses.length && <p className="px-5 pb-6 text-muted">Aucune dépense sur cette période.</p>}
         </Card>

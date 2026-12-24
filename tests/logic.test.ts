@@ -6,7 +6,7 @@ import { applyOperation, lifeInsurance, revertOperation } from "@/lib/holdings";
 import { borrowable, loanStatus, monthlyPayment, schedule } from "@/lib/loans";
 import { parseAmount, parseAmountExpression, round2, sum } from "@/lib/money";
 import { monthsToGoal, project, requiredMonthly } from "@/lib/projection";
-import { detectRecurring, dueDates, nextDue, type Occurrence } from "@/lib/recurring";
+import { detectRecurring, dueDates, forecast, nextDue, type Occurrence } from "@/lib/recurring";
 import { cumulative, previousPeriod, totals, type ReportTx } from "@/lib/report";
 
 describe("budget", () => {
@@ -147,4 +147,20 @@ describe("nombres et dates", () => {
   it("arrondit sans surprise", () => { expect([round2(1.005), round2(-1.005), round2(0.1 + 0.2), sum([0.1, 0.2, 0.3])]).toEqual([1.01, -1.01, 0.3, 0.6]); });
   it("valide les jours", () => { expect([isValidDay("2026-02-29"), isValidDay("2024-02-29"), isValidDay("2026-13-01"), isValidDay("26-1-1")]).toEqual([false, true, false, false]); });
   it("nomme les périodes", () => { expect(formatPeriod("2026-12-01", "2026-12-31")).toBe("Décembre 2026"); });
+});
+
+describe("solde prévu", () => {
+  const item = (nextDue: string, amount: number, type = "expense", over = {}) => ({ type, amount, frequency: "monthly" as const, startDate: nextDue, nextDue, isActive: true, ...over });
+  it("suit les échéances et retient le point le plus bas", () => {
+    const f = forecast(500, [item("2026-12-28", 890), item("2026-12-31", 2850, "income"), item("2027-01-05", 60)], "2026-12-24", "2027-01-23");
+    expect(f).toEqual({ end: 2400, low: -390, lowDate: "2026-12-28", count: 3 });
+  });
+  it("compense un salaire et un loyer du même jour, et ignore ce qui est en pause ou plus loin", () => {
+    const f = forecast(100, [item("2027-01-01", 890), item("2027-01-01", 2850, "income"), item("2026-12-30", 500, "expense", { isActive: false }), item("2027-02-10", 700)], "2026-12-24", "2027-01-23");
+    expect(f).toEqual({ end: 2060, low: 100, lowDate: "2026-12-24", count: 2 });
+  });
+  it("compte chaque semaine et garde la fin de mois", () => {
+    expect(forecast(100, [item("2026-12-25", 10, "expense", { frequency: "weekly" })], "2026-12-24", "2027-01-23").count).toBe(5);
+    expect(forecast(100, [item("2026-02-28", 10, "expense", { startDate: "2026-01-31" })], "2026-02-01", "2026-03-31").count).toBe(2);
+  });
 });
