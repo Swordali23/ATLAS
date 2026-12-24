@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { formatDay, formatDayShort, formatMonth, formatMonthShort } from "@/lib/dates";
+import { formatDay, formatDayShort, formatMonth, formatMonthShort, formatMonthTick, monthTicks } from "@/lib/dates";
 import { useMoney } from "@/components/privacy";
 import { cn } from "@/lib/utils";
 
@@ -25,9 +25,6 @@ const useAxis = () => {
   const m = useMoney();
   return (...p: Parameters<typeof scale>) => { const s = scale(...p); return { ...s, tickFormatter: m.axis(s.ticks) }; };
 };
-
-/** Une étiquette sur n : l'axe des mois reste régulier. */
-const every = (n: number, max = 8) => Math.max(0, Math.ceil(n / max) - 1);
 
 interface Item { name?: unknown; value?: unknown; color?: string; dataKey?: unknown }
 interface TipProps { active?: boolean; payload?: readonly Item[]; label?: unknown }
@@ -81,7 +78,7 @@ export function Relief({ data, height = 260 }: { data: StrataPoint[]; height?: n
     <Frame height={height} label={`Évolution du patrimoine net, de ${m.round(data[0]?.net ?? 0)} à ${m.round(data.at(-1)?.net ?? 0)}`}>
       <ComposedChart data={rows} stackOffset="sign" margin={{ top: 12, right: 14, bottom: 0, left: 0 }}>
         <CartesianGrid syncWithTicks vertical={false} stroke="var(--grid)" />
-        <XAxis dataKey="month" {...axis} tickFormatter={(v: string) => (v.endsWith("-01") ? v.slice(0, 4) : formatMonthShort(v))} interval={every(rows.length)} />
+        <XAxis dataKey="month" {...axis} tickFormatter={formatMonthTick} ticks={monthTicks(rows.map((d) => d.month))} interval="equidistantPreserveStart" />
         <YAxis {...axis} width={62} {...axisY(data.flatMap((d) => [Math.max(0, d.cash) + d.investments + d.realEstate, d.net, -d.debts]))} />
         <Tooltip cursor={cursorLine} content={({ active, label }: TipProps) => {
           const d = data.find((x) => x.month === label);
@@ -106,7 +103,7 @@ export function NetCurve({ data, field = "net", height = 260 }: { data: StrataPo
       <AreaChart data={data} margin={{ top: 12, right: 14, bottom: 0, left: 0 }}>
         <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--primary)" stopOpacity={0.22} /><stop offset="1" stopColor="var(--primary)" stopOpacity={0} /></linearGradient></defs>
         <CartesianGrid syncWithTicks vertical={false} stroke="var(--grid)" />
-        <XAxis dataKey="month" {...axis} tickFormatter={(v: string) => (v.endsWith("-01") ? v.slice(0, 4) : formatMonthShort(v))} interval={every(data.length)} />
+        <XAxis dataKey="month" {...axis} tickFormatter={formatMonthTick} ticks={monthTicks(data.map((d) => d.month))} interval="equidistantPreserveStart" />
         <YAxis {...axis} width={62} {...y} />
         <Tooltip cursor={cursorLine} content={({ active, label }: TipProps) => {
           const d = data.find((x) => x.month === label);
@@ -126,7 +123,7 @@ export function FlowBars({ data, height = 220 }: { data: { month: string; income
     <Frame height={height} label="Revenus et dépenses par mois">
       <BarChart data={data} barGap={2} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
         <CartesianGrid syncWithTicks vertical={false} stroke="var(--grid)" />
-        <XAxis dataKey="month" {...axis} tickFormatter={formatMonthShort} interval={every(data.length, 12)} />
+        <XAxis dataKey="month" {...axis} tickFormatter={formatMonthTick} ticks={monthTicks(data.map((d) => d.month), 12)} interval="equidistantPreserveStart" />
         <YAxis {...axis} width={62} {...axisY(data.flatMap((d) => [d.income, d.expense]))} />
         <Tooltip cursor={{ fill: "var(--sunken)", opacity: 0.6 }} content={({ active, label }: TipProps) => {
           const d = data.find((x) => x.month === label);

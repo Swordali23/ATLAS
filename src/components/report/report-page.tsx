@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, CalendarRange, CircleCheck, ClipboardCopy, FileUp, SlidersHorizontal, Tag } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, CircleCheck, ClipboardCopy, FileUp, SlidersHorizontal, Tag } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
@@ -23,9 +23,10 @@ import type { BudgetDto, ReportDto } from "@/lib/server/queries";
 import type { AccountDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
 import { ChecksCards } from "./checks";
+import { CategoryMonths } from "./category-months";
 
 type Preset = "month" | "3m" | "6m" | "year" | "12m" | "custom";
-const PRESETS: { value: Preset; label: string }[] = [{ value: "month", label: "Un mois" }, { value: "3m", label: "3 derniers mois" }, { value: "6m", label: "6 derniers mois" }, { value: "year", label: "Cette année" }, { value: "12m", label: "12 derniers mois" }, { value: "custom", label: "Autre période" }];
+const PRESETS: { value: Preset; label: string }[] = [{ value: "month", label: "Un mois" }, { value: "3m", label: "3 derniers mois" }, { value: "6m", label: "6 derniers mois" }, { value: "year", label: "Une année" }, { value: "12m", label: "12 derniers mois" }, { value: "custom", label: "Autre période" }];
 
 export function ReportPage() {
   const params = useSearchParams();
@@ -34,10 +35,11 @@ export function ReportPage() {
   const day = (k: string, or: string) => { const v = params.get(k); return v && isValidDay(v) ? v : or; };
   const from = day("du", monthStart(now)), to = day("au", monthEnd(now));
   const account = params.get("compte") ?? "", imported = params.get("import") === "1";
+  const wholeYear = from.slice(5) === "01-01" && to === `${from.slice(0, 4)}-12-31` ? Number(from.slice(0, 4)) : null;
   const wholeMonth = from === monthStart(monthOf(from)) && to === monthEnd(monthOf(from)) ? monthOf(from) : null;
   const range = (p: Preset): [string, string] | null => p === "month" ? [monthStart(now), monthEnd(now)] : p === "3m" ? [monthStart(addMonths(now, -2)), monthEnd(now)] : p === "6m" ? [monthStart(addMonths(now, -5)), monthEnd(now)] : p === "12m" ? [monthStart(addMonths(now, -11)), monthEnd(now)] : p === "year" ? [`${now.slice(0, 4)}-01-01`, `${now.slice(0, 4)}-12-31`] : null;
   const [custom, setCustom] = React.useState(false);
-  const preset: Preset = custom ? "custom" : wholeMonth ? "month" : PRESETS.find((p) => { const r = range(p.value); return r && r[0] === from && r[1] === to; })?.value ?? "custom";
+  const preset: Preset = custom ? "custom" : wholeMonth ? "month" : wholeYear ? "year" : PRESETS.find((p) => { const r = range(p.value); return r && r[0] === from && r[1] === to; })?.value ?? "custom";
   const go = (du: string, au: string, compte = account) => router.replace(`/bilan?${new URLSearchParams({ du, au, ...(compte && { compte }) })}`, { scroll: false });
 
   const { data, error, mutate } = useApi<ReportDto>(from <= to ? `/api/report?from=${from}&to=${to}${account ? `&account=${account}` : ""}` : null);
@@ -49,6 +51,9 @@ export function ReportPage() {
     <Page title="Bilan" intro={formatPeriod(from, to)} actions={<>
       <Select label="Période" className="w-auto min-w-44" value={preset} onChange={(p) => { const r = range(p); setCustom(p === "custom"); if (r) go(...r); }} options={PRESETS} />
       {preset === "month" && wholeMonth && <MonthNav value={wholeMonth} onChange={(m) => go(monthStart(m), monthEnd(m))} />}
+      {preset === "year" && wholeYear && <div className="inline-flex items-center rounded-lg border border-line bg-surface">
+        <Button variant="ghost" size="icon" aria-label="Année précédente" onClick={() => go(`${wholeYear - 1}-01-01`, `${wholeYear - 1}-12-31`)}><ChevronLeft /></Button><span className="num px-2 font-medium" aria-live="polite">{wholeYear}</span>
+        <Button variant="ghost" size="icon" aria-label="Année suivante" disabled={wholeYear >= Number(now.slice(0, 4))} onClick={() => go(`${wholeYear + 1}-01-01`, `${wholeYear + 1}-12-31`)}><ChevronRight /></Button></div>}
       {(accounts?.length ?? 0) > 1 && <Select label="Compte" className="w-auto min-w-40" value={account || "all"} onChange={(v) => go(from, to, v === "all" ? "" : v)} options={[{ value: "all", label: "Tous les comptes" }, ...accounts!.map((a) => ({ value: a.id, label: a.name }))]} />}
       {!!data?.expenses.length && <Button variant="secondary" aria-label="Copier pour Claude" onClick={() => setCopying(true)}><ClipboardCopy />Copier<span className="-ml-1 hidden sm:inline">pour Claude</span></Button>}
     </>}>
@@ -128,6 +133,7 @@ function Content({ r, budget, account }: { r: ReportDto; budget?: number; accoun
           <Card className="pb-3"><CardHeader title="Où l’argent est parti" hint="Les commerçants les plus coûteux." /><ul className="px-2 pt-2">{r.merchants.slice(0, 8).map((x) => <li key={x.key}><Link href={`/transactions?${new URLSearchParams({ q: x.key, type: "expense", du: r.from, au: r.to, ...(account && { compte: account }) })}`} className="flex items-baseline gap-3 rounded-xl px-3 py-1.5 hover:bg-sunken/60"><span className="min-w-0 flex-1 truncate">{x.name}</span>{x.count > 1 && <span className="num text-sm text-muted">{x.count} fois</span>}<Money value={x.total} className="font-semibold" /></Link></li>)}</ul></Card>
         </div>
       </div>
+      {r.table && <CategoryMonths table={r.table} from={r.from} to={r.to} account={account} />}
       <div className="grid items-start gap-5 lg:grid-cols-2">
         {r.months.length > 1
           ? <Card><CardHeader title="Mois par mois"><Legend items={[{ name: "Revenus", color: FLOW.income }, { name: "Dépenses", color: FLOW.expense }]} /></CardHeader><div className="px-3 pb-3 pt-3 sm:px-5"><FlowBars data={r.months} /></div><ChartTable caption="Revenus et dépenses par mois" head={["Mois", "Revenus", "Dépenses"]} rows={r.months.map((x) => [formatMonth(x.month), m.full(x.income), m.full(x.expense)])} /></Card>

@@ -10,6 +10,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Remboursements : une rentrée d'argent peut venir en déduction d'une catégorie de dépense (`refund`, `asSpending`)
 - Bilan d'un mois ou d'une période, abonnements repérés, échéances
 - « À vérifier » et « Où économiser » sur le Bilan, sans IA (`src/lib/checks.ts`) : paiement en double, montant inhabituel, abonnement qui augmente, catégorie au-dessus de sa moyenne, frais bancaires, abonnements semblables, petits achats. « C'est normal » écarte un point. Rappel sur l'Accueil.
+- Bilan sur une année (avec retour aux années passées) : chaque catégorie mois par mois, avec sa moyenne (`categoryMonths`)
 - Résumé des dépenses à copier dans Claude (avec ou sans les montants)
 - Patrimoine : comptes, immobilier, crédits, rapport PDF
 - Investissements : cours, opérations, dividendes, alertes, analyse, assurance vie, résumé à copier dans Claude (avec ou sans les montants)

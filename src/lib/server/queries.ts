@@ -5,7 +5,7 @@ import { FALLBACK_CATEGORY, SAVINGS_CATEGORY } from "@/lib/categories";
 import { checkExpenses, historyStart } from "@/lib/checks";
 import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthStart, today, toDate, toDay, type Day, type Month } from "@/lib/dates";
 import { round2, sum } from "@/lib/money";
-import { asSpending, byCategory, categoryKind, coveredMonths, cumulative, monthlySeries, previousPeriod, topMerchants, totals, type ReportTx } from "@/lib/report";
+import { asSpending, byCategory, categoryKind, categoryMonths, coveredMonths, cumulative, monthlySeries, previousPeriod, topMerchants, totals, type ReportTx } from "@/lib/report";
 import { getRates } from "@/lib/server/market";
 import { prisma } from "@/lib/prisma";
 
@@ -156,6 +156,7 @@ export async function getReport(from: Day, to: Day, accountId?: string) {
     biggest: txs.filter((t) => t.type === "expense" && t.amount > 0 && !isNeutral(t.category, t.type)).sort((a, b) => b.amount - a.amount).slice(0, 6),
     uncategorized: txs.filter((t) => t.category === FALLBACK_CATEGORY && t.type !== "transfer").length,
     months: months.length > 1 ? monthlySeries(txs, months[0], months[months.length - 1], isNeutral) : [],
+    table: months.length > 1 ? categoryMonths(txs, months[0], months[months.length - 1], monthOf(now), isNeutral) : null,
     curve: cumulative(txs, from, to, isNeutral), previousCurve: old.length ? cumulative(old, before.from, before.to, isNeutral) : [],
   };
 }

@@ -66,6 +66,27 @@ export function monthlySeries(txs: ReportTx[], from: Month, to: Month, isNeutral
   return monthRange(from, to).map((month) => ({ month, ...totals(groups.get(month) ?? [], isNeutral) }));
 }
 
+export interface MonthTable { months: Month[]; rows: { name: string; amounts: number[]; total: number; average: number | null }[]; totals: number[] }
+
+/** Chaque catégorie de dépense, mois par mois. Sans les mois à venir ni ceux d'avant la première opération. Moyenne sur les mois terminés et renseignés. */
+export function categoryMonths(txs: ReportTx[], from: Month, to: Month, now: Month, isNeutral: NeutralLookup): MonthTable | null {
+  const covered = [...coveredMonths(txs)].sort();
+  if (!covered.length) return null;
+  const last = to < now || covered[covered.length - 1] > now ? to : now;
+  const months = monthRange(covered[0] > from ? covered[0] : from, last);
+  if (months.length < 2) return null;
+  const at = new Map(months.map((m, i) => [m, i])), map = new Map<string, number[]>();
+  for (const t of txs) {
+    const i = at.get(monthOf(t.date));
+    if (t.type !== "expense" || i === undefined || isNeutral(t.category, t.type)) continue;
+    const row = map.get(t.category) ?? months.map(() => 0);
+    row[i] = round2(row[i] + t.amount); map.set(t.category, row);
+  }
+  const done = months.flatMap((m, i) => (m < now && covered.includes(m) ? [i] : []));
+  const rows = [...map].map(([name, amounts]) => ({ name, amounts, total: sum(amounts), average: done.length ? round2(sum(done.map((i) => amounts[i])) / done.length) : null })).sort((a, b) => b.total - a.total);
+  return rows.length ? { months, rows, totals: months.map((_, i) => sum(rows.map((r) => r.amounts[i]))) } : null;
+}
+
 /** Dépenses cumulées jour par jour. */
 export function cumulative(txs: ReportTx[], from: Day, to: Day, isNeutral: NeutralLookup): { date: Day; total: number }[] {
   const perDay = new Map<Day, number>();
