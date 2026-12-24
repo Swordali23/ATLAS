@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import useSWR, { mutate, type SWRConfiguration } from "swr";
 
 export async function api<T = unknown>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, body?: unknown): Promise<T> {
@@ -16,7 +17,16 @@ export async function api<T = unknown>(method: "GET" | "POST" | "PUT" | "PATCH" 
 
 const fetcher = (url: string) => api("GET", url);
 
-export const useApi = <T,>(url: string | null, options?: SWRConfiguration<T>) => useSWR<T, Error>(url, fetcher as (u: string) => Promise<T>, { revalidateOnFocus: false, keepPreviousData: true, ...options });
+export function useApi<T>(url: string | null, options?: SWRConfiguration<T>) {
+  const r = useSWR<T, Error>(url, fetcher as (u: string) => Promise<T>, { revalidateOnFocus: false, keepPreviousData: true, ...options });
+  // Réponse avec les derniers cours connus : les nouveaux sont en route, on redemande.
+  const waiting = !!(r.data as { refreshing?: boolean } | undefined)?.refreshing, reload = r.mutate;
+  useEffect(() => { if (!waiting) return; const t = setInterval(() => void reload(), 1000); return () => clearInterval(t); }, [waiting, reload]);
+  return r;
+}
+
+/** Change l'adresse sans repasser par le serveur : onglet, mois ou filtre immédiat. */
+export const replaceUrl = (url: string) => window.history.replaceState(null, "", url);
 
 /** Après une modification, tout ce qui est affiché se remet à jour. */
 export const refresh = () => mutate((key) => typeof key === "string" && key.startsWith("/api/") && !key.startsWith("/api/market"));

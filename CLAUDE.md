@@ -45,6 +45,7 @@ Le dépôt contient **uniquement du code**.
 - Une ligne de budget vaut à partir de son mois, jusqu'à la suivante.
 - Bilans et budgets sont en euros : un compte en devise passe par `euroConverter()`.
 - Cours : Yahoo Finance ou CoinGecko, puis dernier cours connu, puis prix de revient. L'écran dit toujours lequel est affiché.
+- Un écran n'attend pas les cours plus d'une demi-seconde (`soon()`) : il montre les derniers connus avec `refreshing: true`, et `useApi` redemande jusqu'à l'arrivée des nouveaux.
 
 ## 5. Interface
 
@@ -53,6 +54,7 @@ Le dépôt contient **uniquement du code**.
 - Couleurs : variables de `src/app/globals.css`, jamais de code couleur dans un composant. Tester clair et sombre.
 - Montants affichés avec `Money` ou `useMoney`, pour que « masquer les montants » marche partout.
 - Une modification partielle se lit avec `patch(schema)`, qui n'ajoute pas de valeur par défaut aux champs absents.
+- Onglet, mois ou filtre dans l'adresse : `replaceUrl`, immédiat.
 - Lectures avec `useApi`, écritures avec `save` (qui rafraîchit l'écran). Suppression confirmée par `useConfirm`, sauf si elle s'annule facilement.
 - Tout marche au clavier et sur un écran de 390 px de large.
 - Un graphique a un titre, une légende s'il a plusieurs séries, et ses chiffres en tableau.

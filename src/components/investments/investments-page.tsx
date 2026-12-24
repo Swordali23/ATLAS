@@ -1,7 +1,7 @@
 "use client";
 
 import { BellRing, CalendarClock, ClipboardCopy, CloudOff, Ellipsis, HandCoins, Pencil, Plus, RefreshCw, ShieldCheck, TrendingUp } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { ChartTable, MonthBars, NetCurve, Sparkline } from "@/components/charts";
 import { CopyDialog } from "@/components/copy-dialog";
@@ -11,7 +11,7 @@ import { Money, useMoney } from "@/components/privacy";
 import { Badge, Card, CardHeader, Empty, ErrorState, Notice, Segmented, Skeleton, Tip } from "@/components/ui/basics";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuItem } from "@/components/ui/menu";
-import { useApi } from "@/lib/client";
+import { replaceUrl, useApi } from "@/lib/client";
 import { formatDay, formatDayShort, formatMonth, today } from "@/lib/dates";
 import { lifeInsurance } from "@/lib/holdings";
 import { formatMoneyRound, formatPercent, formatPrice, sum } from "@/lib/money";
@@ -28,7 +28,7 @@ type View = "portefeuilles" | "dividendes" | "analyse";
 type Open = { kind: "portfolio"; portfolio: PortfolioDto | null } | { kind: "holding" | "operation" | "panel"; portfolio: PortfolioDto; holding: HoldingDto | null } | null;
 
 export function InvestmentsPage() {
-  const params = useSearchParams(), router = useRouter(), path = usePathname();
+  const params = useSearchParams(), path = usePathname();
   const view = (["dividendes", "analyse"].includes(params.get("vue") ?? "") ? params.get("vue") : "portefeuilles") as View;
   const m = useMoney();
   const { data, error, mutate, isValidating } = useApi<InvestmentsDto>("/api/investments", { refreshInterval: 120_000 });
@@ -40,7 +40,7 @@ export function InvestmentsPage() {
   const title = params.get("titre");
   const linked = title && data ? data.portfolios.flatMap((p) => p.holdings.map((h) => ({ p, h }))).find((x) => x.h.id === title) : undefined;
   const current: Open = open ?? (linked ? { kind: "panel", portfolio: linked.p, holding: linked.h } : null);
-  const closePanel = () => { close(); if (title) router.replace(path, { scroll: false }); };
+  const closePanel = () => { close(); if (title) replaceUrl(path); };
   const ready = !!data;
   React.useEffect(() => { if (ready && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView(); }, [ready]);
   const target = current ? live(current) : null;
@@ -57,9 +57,9 @@ export function InvestmentsPage() {
               {data.realized !== 0 && <div><dt className="text-sm text-muted">Déjà encaissé en ventes</dt><dd className="text-xl font-semibold"><Money value={data.realized} sign tone round /></dd></div>}
               {data.dividends > 0 && <div><dt className="text-sm text-muted">Dividendes reçus</dt><dd className="text-xl font-semibold"><Money value={data.dividends} round /></dd></div>}</dl>
           </Card>
-          {data.offline ? <Notice tone="warn" icon={CloudOff}>Les cours ne sont pas accessibles pour le moment. Atlas affiche les derniers prix connus.</Notice> : data.missing.length > 0 && <Notice tone="warn" icon={CloudOff}>Pas de cours pour {data.missing.join(", ")}. Vérifiez le symbole, ou fixez le prix vous-même.</Notice>}
+          {data.refreshing ? null : data.offline ? <Notice tone="warn" icon={CloudOff}>Les cours ne sont pas accessibles pour le moment. Atlas affiche les derniers prix connus.</Notice> : data.missing.length > 0 && <Notice tone="warn" icon={CloudOff}>Pas de cours pour {data.missing.join(", ")}. Vérifiez le symbole, ou fixez le prix vous-même.</Notice>}
           {data.missingRates.length > 0 && <Notice tone="warn" icon={CloudOff}>Taux de change indisponible pour {data.missingRates.join(", ")} : ces montants sont comptés un pour un.</Notice>}
-          <Segmented<View> label="Vue" value={view} onChange={(v) => router.replace(v === "portefeuilles" ? path : `${path}?vue=${v}`, { scroll: false })} options={[{ value: "portefeuilles", label: "Portefeuilles" }, { value: "dividendes", label: "Dividendes" }, { value: "analyse", label: "Analyse" }]} />
+          <Segmented<View> label="Vue" value={view} onChange={(v) => replaceUrl(v === "portefeuilles" ? path : `${path}?vue=${v}`)} options={[{ value: "portefeuilles", label: "Portefeuilles" }, { value: "dividendes", label: "Dividendes" }, { value: "analyse", label: "Analyse" }]} />
           {view === "analyse" ? <AnalysisView /> : view === "dividendes" ? <DividendsView /> : <><Evolution />{data.portfolios.map((p) => <PortfolioCard key={p.id} p={p} onOpen={(kind, holding) => setOpen(kind === "portfolio" ? { kind, portfolio: p } : { kind, portfolio: p, holding })} />)}</>}
         </>
       )}

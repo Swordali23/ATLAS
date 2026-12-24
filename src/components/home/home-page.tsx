@@ -101,7 +101,7 @@ function Todo({ budget, recent, net }: { budget: BudgetDto | undefined; recent: 
   const odd = report?.checks.filter((c) => c.group === "verify").length ?? 0;
   const items: { icon: LucideIcon; text: string; href: string; tone?: "warn" }[] = [];
   if (net.missingRates.length) items.push({ icon: CloudOff, text: `Taux de change inconnu pour ${net.missingRates.join(", ")} : ces montants sont comptés un pour un`, href: "/patrimoine" });
-  if (net.offline) items.push({ icon: CloudOff, text: "Cours indisponibles : derniers prix connus utilisés", href: "/investissements" });
+  if (net.offline && !net.refreshing) items.push({ icon: CloudOff, text: "Cours indisponibles : derniers prix connus utilisés", href: "/investissements" });
   if (badges?.alerts) items.push({ icon: BellRing, text: `${plural(badges.alerts, "alerte de prix atteinte", "alertes de prix atteintes")}`, href: "/investissements", tone: "warn" });
   const over = budget?.items.filter((x) => x.state === "over" && !x.isNeutral && x.budget > 0) ?? [];
   if (over.length) items.push({ icon: CircleAlert, text: over.length > 2 ? `${over.length} budgets dépassés` : over.length === 2 ? `Budgets ${over[0].name} et ${over[1].name} dépassés` : `Budget ${over[0].name} dépassé`, href: "/budget", tone: "warn" });

@@ -24,7 +24,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const { create, edit } = useTxEditor();
   const { find } = useCategories();
   React.useEffect(() => { const t = setTimeout(() => setQuery(q.trim()), 150); return () => clearTimeout(t); }, [q]);
-  const { data } = useApi<Results>(open && query.length > 1 ? `/api/search?q=${encodeURIComponent(query)}` : null);
+  const { data, isLoading } = useApi<Results>(open && query.length > 1 ? `/api/search?q=${encodeURIComponent(query)}` : null);
   const close = (v: boolean) => { onOpenChange(v); if (!v) { setQ(""); setQuery(""); } };
   const go = (fn: () => void) => () => { close(false); fn(); };
   const pages = [...NAV.flatMap((g) => g.items), { href: "/reglages", label: "Réglages", icon: Search }].filter((p) => !q || normalize(p.label).includes(normalize(q)));
@@ -44,7 +44,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         <Command shouldFilter={false}>
           <div className="flex items-center gap-3 border-b border-line px-4"><Search className="size-5 text-muted" /><Command.Input autoFocus value={q} onValueChange={setQ} placeholder="Une opération, un montant, un titre, une page…" className="h-14 flex-1 bg-transparent text-base outline-none placeholder:text-muted" /></div>
           <Command.List className="max-h-[60vh] overflow-y-auto p-2">
-            <Command.Empty className="px-3 py-8 text-center text-muted">Aucun résultat pour « {q} ».</Command.Empty>
+            <Command.Empty className="px-3 py-8 text-center text-muted">{isLoading || q.trim() !== query ? "Recherche…" : <>Aucun résultat pour « {q} ».</>}</Command.Empty>
             {r && r.transactions.length > 0 && <Command.Group heading="Opérations" className={group}>{r.transactions.map((t) => { const c = find(t.category, categoryKind(t)); return (
               <Command.Item key={t.id} value={`t${t.id}`} onSelect={go(() => edit(t))} className={item}><IconTile size="sm" icon={c?.icon ?? "arrow-left-right"} color={c?.color ?? "gray"} /><span className="min-w-0 flex-1 truncate">{t.description}<span className="block text-sm text-muted">{formatDay(t.date)}</span></span><Money value={t.type === "expense" ? -t.amount : t.amount} sign={t.type !== "transfer"} currency={t.account.currency} /></Command.Item>); })}</Command.Group>}
             {r && r.categories.length > 0 && <Command.Group heading="Catégories" className={group}>{r.categories.map((c) => <Command.Item key={c.id} value={`c${c.id}`} onSelect={go(() => router.push(`/transactions?categorie=${encodeURIComponent(c.name)}&type=${c.kind}`))} className={item}><IconTile size="sm" icon={c.icon} color={c.color} />{c.name}</Command.Item>)}</Command.Group>}

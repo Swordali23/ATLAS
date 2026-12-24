@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import * as React from "react";
 import { mutate } from "swr";
 import { ChartTable, Legend, ProjectionChart } from "@/components/charts";
@@ -8,7 +8,7 @@ import { Page } from "@/components/layout/page";
 import { Money, useMoney } from "@/components/privacy";
 import { Badge, Card, ErrorState, Segmented, Skeleton } from "@/components/ui/basics";
 import { AmountInput, Field, fromNumber, Input, Select, toNumber } from "@/components/ui/fields";
-import { api, refresh, useApi } from "@/lib/client";
+import { api, refresh, replaceUrl, useApi } from "@/lib/client";
 import { currentMonth, today } from "@/lib/dates";
 import { borrowable, monthlyPayment, schedule } from "@/lib/loans";
 import { formatPercent, sum } from "@/lib/money";
@@ -21,7 +21,7 @@ type Form = Record<string, string>;
 interface Average { average: { income: number; expense: number; net: number } }
 
 export function SimulatorsPage() {
-  const params = useSearchParams(), router = useRouter();
+  const params = useSearchParams();
   const tab = (["epargne", "retraite"].includes(params.get("vue") ?? "") ? params.get("vue") : "immobilier") as Tab;
   const { data: net, error: e1 } = useApi<NetWorthDto>("/api/networth");
   const { data: a, error: e2 } = useApi<Average>("/api/analysis");
@@ -30,7 +30,7 @@ export function SimulatorsPage() {
   const ready = net && a && mortgage && retirement, error = e1 ?? e2 ?? e3 ?? e4;
   return (
     <Page title="Simulateurs" intro="Changez une valeur, le résultat suit. Vos réglages sont retenus.">
-      <Segmented<Tab> label="Simulateur" value={tab} onChange={(v) => router.replace(`/simulateurs?vue=${v}`, { scroll: false })} options={[{ value: "immobilier", label: "Achat immobilier" }, { value: "epargne", label: "Épargne" }, { value: "retraite", label: "Retraite" }]} />
+      <Segmented<Tab> label="Simulateur" value={tab} onChange={(v) => replaceUrl(`/simulateurs?vue=${v}`)} options={[{ value: "immobilier", label: "Achat immobilier" }, { value: "epargne", label: "Épargne" }, { value: "retraite", label: "Retraite" }]} />
       {!ready && error ? <Card><ErrorState error={error} retry={() => void refresh()} /></Card> : !ready ? <Skeleton className="h-[32rem] rounded-2xl" /> : tab === "immobilier" ? <Mortgage saved={mortgage.value} income={a.average.income} /> : <Projection key={tab} kind={tab} saved={retirement.value} start={Math.max(0, net.net - net.realEstate + net.debts)} monthly={Math.max(0, a.average.net)} expense={a.average.expense} />}
     </Page>
   );
