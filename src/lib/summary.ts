@@ -5,7 +5,7 @@ import { formatMoneyRound, formatPercent, formatPrice, formatQuantity, sum } fro
 
 interface Line { symbol: string; name: string; assetType: string; quantity: number; averagePrice: number; currency: string; price: number; priceCurrency: string; source: string; value: number; gain: number; gainPercent: number }
 interface Operation { date: Day; type: string; symbol: string; name: string; quantity: number; price: number; currency: string }
-interface Portfolio { name: string; type: string; openedAt: Day | null; value: number; cost: number; gain: number; gainPercent: number; cash: number; currency: string; assuranceVie: { dateOuverture: Day; valeurRachat: number } | null; holdings: Line[]; operations: Operation[] }
+interface Portfolio { name: string; whole: boolean; type: string; openedAt: Day | null; value: number; cost: number; gain: number; gainPercent: number; cash: number; currency: string; assuranceVie: { dateOuverture: Day; valeurRachat: number } | null; holdings: Line[]; operations: Operation[] }
 export interface SummaryInput { value: number; cost: number; gain: number; gainPercent: number; realized: number; dividends: number; portfolios: Portfolio[] }
 
 const TYPES: Record<string, string> = { stock: "Action", etf: "Fonds", crypto: "Crypto", bond: "Obligation", other: "Autre" };
@@ -47,7 +47,7 @@ export function investmentsSummary(d: SummaryInput, { today, amounts, labels }: 
   for (const p of d.portfolios) {
     const opened = p.assuranceVie?.dateOuverture ?? p.openedAt;
     const label = labels[p.type] ?? p.type;
-    const insured = !!p.assuranceVie && p.assuranceVie.valeurRachat > 0;
+    const insured = p.whole;
     out.push(`## ${p.name}${label !== p.name ? ` (${label})` : ""}`);
     out.push([
       `- ${share(p.value)} du total${opened ? `, ouvert le ${formatDay(opened)}` : ""}`,
@@ -77,7 +77,7 @@ export interface ExpenseSummaryInput {
   previous: { from: Day; to: Day; expense: number; hasData: boolean; partial: boolean };
   expenses: { name: string; total: number; count: number; share: number; previous: number }[];
   merchants: { name: string; total: number; count: number; category: string }[];
-  biggest: { date: Day; description: string; amount: number; category: string }[];
+  biggest: { date: Day; description: string; amount: number; category: string; times: number }[];
   subscriptions: Subscription[]; checks: Check[];
 }
 
@@ -100,7 +100,7 @@ export function expensesSummary(r: ExpenseSummaryInput, { amounts }: { amounts: 
   if (r.expenses.length) out.push("## Par catégorie", table(["Catégorie", "Part", "Opérations", ...(p.hasData ? ["Évolution"] : []), ...(amounts ? ["Montant"] : [])], r.expenses.map((c) => [c.name, share(c.total), String(c.count), ...(p.hasData ? [change(c.total, c.previous)] : []), ...(amounts ? [formatMoneyRound(c.total)] : [])])));
   if (r.merchants.length) out.push("## Commerçants les plus coûteux", table(["Commerçant", "Catégorie", "Part", "Fois", ...(amounts ? ["Montant"] : [])], r.merchants.map((m) => [m.name, m.category, share(m.total), String(m.count), ...(amounts ? [formatMoneyRound(m.total)] : [])])));
   if (r.subscriptions.length) out.push("## Ce qui revient régulièrement", table(["Nom", "Rythme", ...(amounts ? ["Par mois"] : [])], r.subscriptions.map((s) => [s.name, s.frequency, ...(amounts ? [formatPrice(s.monthly)] : [])])));
-  if (amounts && r.biggest.length) out.push("## Plus grosses dépenses", table(["Date", "Libellé", "Catégorie", "Montant"], r.biggest.map((b) => [b.date, b.description, b.category, formatPrice(b.amount)])));
+  if (amounts && r.biggest.length) out.push("## Plus grosses dépenses", table(["Date", "Libellé", "Catégorie", "Montant"], r.biggest.map((b) => [b.date, b.times > 1 ? `${b.description} (${b.times} fois)` : b.description, b.category, formatPrice(b.amount)])));
   // Sans les montants, le texte d'un point n'a plus de sens : on garde son titre.
   if (r.checks.length) out.push("## Déjà repéré par Atlas", r.checks.map((c) => `- ${c.title}${amounts ? `. ${fillAmounts(c, formatPrice)}` : ""}`).join("\n"));
   return finish(out);

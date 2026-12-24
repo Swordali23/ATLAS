@@ -28,6 +28,10 @@ export function LoanDialog({ loan, onOpenChange }: { loan: LoanDto | null; onOpe
   const submit = async () => {
     if (!s.name.trim()) throw new Error("Donnez un nom au crédit.");
     need(s.years, "Durée");
+    if (months > 480) throw new Error("La durée ne peut pas dépasser 40 ans.");
+    if (months < 1) throw new Error("La durée est d’un mois au minimum. Pour six mois, écrivez 0,5.");
+    if ((toNumber(s.rate) ?? 0) > 50) throw new Error("Le taux ne peut pas dépasser 50 %.");
+    if (!s.start) throw new Error("Indiquez la date de la première échéance.");
     const body = { name: s.name.trim(), type: s.type, lender: s.lender.trim(), initialAmount: need(s.amount, "Montant emprunté"), interestRate: maybe(s.rate, "Taux") ?? 0, insurance: maybe(s.insurance, "Assurance") ?? 0, startDate: s.start, durationMonths: months };
     await save(loan ? "PATCH" : "POST", loan ? `/api/loans/${loan.id}` : "/api/loans", body);
     toast.success(loan ? "Crédit modifié" : "Crédit ajouté");
@@ -62,7 +66,7 @@ export function EstateDialog({ estate, loans, onOpenChange }: { estate: RealEsta
     <FormDialog open onOpenChange={onOpenChange} title={estate ? "Modifier le bien" : "Nouveau bien immobilier"} submitLabel={estate ? "Enregistrer" : "Ajouter le bien"} onSubmit={submit} onDelete={estate ? () => confirm({ title: `Supprimer « ${estate.name} » ?`, text: "Le crédit associé, s’il existe, est conservé.", action: "Supprimer", run: async () => { await save("DELETE", `/api/realestate/${estate.id}`); onOpenChange(false); } }) : undefined}>
       <div className="grid gap-4 sm:grid-cols-2"><Field label="Nom"><Input autoFocus={!estate} value={s.name} onChange={(e) => set({ name: e.target.value })} placeholder="Appartement Lyon" maxLength={60} /></Field><Field label="Usage"><Select value={s.type} onChange={(type) => set({ type })} options={options(ESTATE_TYPES)} /></Field></div>
       <div className="grid grid-cols-2 gap-4"><Field label="Prix d’achat"><AmountInput value={s.price} onValue={(price) => set({ price })} /></Field><Field label="Valeur actuelle" hint="Votre estimation."><AmountInput value={s.value} onValue={(value) => set({ value })} /></Field>
-        <Field label="Date d’achat"><Input type="date" value={s.date} max={today()} onChange={(e) => set({ date: e.target.value })} /></Field><Field label="Surface" optional><AmountInput value={s.surface} onValue={(surface) => set({ surface })} suffix="m²" /></Field></div>
+        <Field label="Date d’achat"><Input type="date" value={s.date} onChange={(e) => set({ date: e.target.value })} /></Field><Field label="Surface" optional><AmountInput value={s.surface} onValue={(surface) => set({ surface })} suffix="m²" /></Field></div>
       {rented && <div className="grid grid-cols-2 gap-4"><Field label="Loyer mensuel"><AmountInput value={s.rent} onValue={(rent) => set({ rent })} /></Field><Field label="Charges mensuelles" hint="Copropriété, taxe foncière, gestion."><AmountInput value={s.charges} onValue={(charges) => set({ charges })} /></Field></div>}
       {loans.length > 0 && <Field label="Crédit associé"><Select value={s.loan} onChange={(loan) => set({ loan })} options={[{ value: "none", label: "Aucun" }, ...loans.map((l) => ({ value: l.id, label: l.name }))]} /></Field>}
       <Field label="Adresse" optional><Input value={s.address} onChange={(e) => set({ address: e.target.value })} maxLength={200} /></Field>

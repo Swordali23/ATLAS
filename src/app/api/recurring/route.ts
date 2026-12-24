@@ -4,16 +4,16 @@ import { detectRecurring, type Frequency } from "@/lib/recurring";
 import { joinSplits } from "@/lib/report";
 import { merchantKey } from "@/lib/import";
 import { f, route, withDates } from "@/lib/server/api";
-import { neutralLookup } from "@/lib/server/queries";
+import { euroConverter, neutralLookup } from "@/lib/server/queries";
 import { prisma } from "@/lib/prisma";
 
 const include = { account: { select: { name: true, color: true, currency: true } } };
 
 export const GET = route(async () => {
-  const [items, txs, dismissed, isNeutral] = await Promise.all([
+  const [items, txs, dismissed, isNeutral, euros] = await Promise.all([
     prisma.recurringTransaction.findMany({ include, orderBy: { nextDue: "asc" } }),
     prisma.transaction.findMany({ where: { date: { gte: toDate(monthStart(addMonths(today().slice(0, 7), -14))) }, type: { in: ["income", "expense"] } } }),
-    prisma.setting.findUnique({ where: { key: "recurring:dismissed" } }), neutralLookup(),
+    prisma.setting.findUnique({ where: { key: "recurring:dismissed" } }), neutralLookup(), euroConverter(),
   ]);
   const hidden = new Set<string>(dismissed ? JSON.parse(dismissed.value) : []);
   const known = new Set(items.map((i) => `${i.type}:${merchantKey(i.description)}`));
@@ -23,7 +23,7 @@ export const GET = route(async () => {
   const seen = new Map<string, string>();
   for (const t of txs) { const k = `${t.accountId}|${t.type}|${merchantKey(t.description)}`, d = toDay(t.date); if (d > (seen.get(k) ?? "")) seen.set(k, d); }
   return {
-    items: items.map((i) => ({ ...i, lastSeen: seen.get(`${i.accountId}|${i.type}|${merchantKey(i.description)}`) ?? null, type: i.type as "income" | "expense", frequency: i.frequency as Frequency, startDate: toDay(i.startDate), nextDue: toDay(i.nextDue), lastApplied: i.lastApplied ? toDay(i.lastApplied) : null })),
+    items: items.map((i) => ({ ...i, euros: euros(i.amount, i.account.currency), lastSeen: seen.get(`${i.accountId}|${i.type}|${merchantKey(i.description)}`) ?? null, type: i.type as "income" | "expense", frequency: i.frequency as Frequency, startDate: toDay(i.startDate), nextDue: toDay(i.nextDue), lastApplied: i.lastApplied ? toDay(i.lastApplied) : null })),
     detected,
   };
 });

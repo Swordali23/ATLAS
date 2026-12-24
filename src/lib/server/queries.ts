@@ -1,11 +1,12 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
-import { budgetFor, budgetState, carryOver, daysLeft, monthProgress, suggestBudget } from "@/lib/budget";
+import { budgetFor, budgetState, carryOver, daysLeft, monthProgress, nextChange, suggestBudget } from "@/lib/budget";
 import { FALLBACK_CATEGORY, SAVINGS_CATEGORY } from "@/lib/categories";
 import { checkExpenses, historyStart } from "@/lib/checks";
-import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthStart, today, toDate, toDay, type Day, type Month } from "@/lib/dates";
+import { addMonths, monthEnd, monthOf, monthRange, monthStart, today, toDate, toDay, type Day, type Month } from "@/lib/dates";
 import { round2, sum } from "@/lib/money";
-import { asSaving, asSpending, byCategory, categoryKind, categoryMonths, joinSplits, coveredMonths, cumulative, monthlySeries, previousPeriod, topMerchants, totals, type ReportTx, type SavingsRule } from "@/lib/report";
+import { dueDates, type Frequency } from "@/lib/recurring";
+import { asSaving, asSpending, biggestExpenses, byCategory, categoryKind, categoryMonths, coveredMonths, cumulative, isCovered, monthlySeries, previousPeriod, samePoint, topMerchants, totals, type ReportTx, type SavingsRule } from "@/lib/report";
 import { getRates } from "@/lib/server/market";
 import { prisma } from "@/lib/prisma";
 
@@ -99,10 +100,13 @@ export async function getBudget(month: Month) {
     const available = round2(budget + carry);
     const values = past.map((m) => history[m] ?? 0);
     // Déjà prévu d'ici la fin du mois (abonnements, loyer…).
-    const upcoming = sum(recurring.filter((r) => r.category === c.name && toDay(r.nextDue) > now && monthOf(toDay(r.nextDue)) === month).map((r) => euros(r.amount, r.account.currency)));
+    const upcoming = sum(recurring.filter((r) => r.category === c.name).map((r) => {
+      const dates = dueDates(toDay(r.nextDue), r.frequency as Frequency, monthEnd(month), Number(toDay(r.startDate).slice(8))).filter((d) => d > now && monthOf(d) === month);
+      return dates.length * euros(r.amount, r.account.currency);
+    }));
     return {
       id: c.id, name: c.name, slug: c.slug, icon: c.icon, color: c.color, isNeutral: c.isNeutral, rollover: c.rollover, isArchived: c.isArchived,
-      budget, carry, available, spent: used, left: round2(available - used), upcoming, state: budget > 0 || carry !== 0 ? budgetState(used, available) : "none" as const,
+      budget, next: nextChange(lines, month), carry, available, spent: used, left: round2(available - used), upcoming, state: budget > 0 || carry !== 0 ? budgetState(used, available) : "none" as const,
       average: values.length ? round2(sum(values) / values.length) : 0, suggestion: suggestBudget(values),
     };
   }).filter((c) => !c.isArchived || c.spent !== 0 || c.budget > 0);
@@ -156,23 +160,25 @@ export async function getReport(from: Day, to: Day, accountId?: string) {
   const checks = checkExpenses({ txs: all, from, to, today: today(), isNeutral, account: accountId, names: { fees: slugs.find((c) => c.slug === "Frais bancaires")?.name, subscriptions: slugs.filter((c) => c.slug !== "Frais bancaires").map((c) => c.name), fallback: FALLBACK_CATEGORY } });
   // Période en cours : on compare avec l'avant arrêté au même jour, pas avec un mois entier.
   const now = today(), partial = from <= now && now < to;
-  const until = partial ? [addDays(before.from, daysBetween(from, now)), before.to].sort()[0] : before.to;
+  const until = partial ? samePoint(from, to, now) : before.to;
   const comparable = old.filter((t) => t.date <= until);
+  // Relevés importés en partie seulement : comparer donnerait une fausse hausse.
+  const hasData = comparable.length > 0 && isCovered(all, before.from, until);
   const prev = totals(comparable, isNeutral);
   const prevCats = new Map(byCategory(comparable, "expense", isNeutral).map((c) => [c.name, c.total]));
   const months = monthRange(monthOf(from), monthOf(to));
   return {
-    from, to, previous: { ...before, ...prev, partial, hasData: comparable.length > 0 }, count: txs.length,
+    from, to, previous: { ...before, ...prev, partial, hasData }, count: txs.length,
     totals: totals(txs, isNeutral),
     expenses: byCategory(txs, "expense", isNeutral).map((c) => ({ ...c, previous: prevCats.get(c.name) ?? 0 })),
     incomes: byCategory(txs, "income", isNeutral),
     merchants: topMerchants(txs, isNeutral, 20),
     checks: checks.list.filter((c) => !dismissed.includes(c.id)), subscriptions: checks.subscriptions, pastMonths: checks.months,
-    biggest: joinSplits(txs.filter((t) => t.type === "expense" && t.amount > 0 && !isNeutral(t.category, t.type))).sort((a, b) => b.amount - a.amount).slice(0, 6),
+    biggest: biggestExpenses(txs, isNeutral, 6),
     uncategorized: txs.filter((t) => t.category === FALLBACK_CATEGORY && t.type !== "transfer").length,
     months: months.length > 1 ? monthlySeries(txs, months[0], months[months.length - 1], isNeutral) : [],
     table: months.length > 1 ? categoryMonths(txs, months[0], months[months.length - 1], monthOf(now), isNeutral) : null,
-    curve: cumulative(txs, from, to, isNeutral), previousCurve: old.length ? cumulative(old, before.from, before.to, isNeutral) : [],
+    curve: cumulative(txs, from, to, isNeutral), previousCurve: hasData ? cumulative(old, before.from, before.to, isNeutral) : [],
   };
 }
 export type ReportDto = Awaited<ReturnType<typeof getReport>>;

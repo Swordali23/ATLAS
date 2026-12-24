@@ -1,5 +1,5 @@
 import { removeOperation, type Operation } from "@/lib/holdings";
-import { round2 } from "@/lib/money";
+import { formatMoney, round2 } from "@/lib/money";
 import { ApiError, notFound, route } from "@/lib/server/api";
 import { prisma } from "@/lib/prisma";
 
@@ -15,7 +15,12 @@ export const DELETE = route(async ({ params, query }) => prisma.$transaction(asy
     try { next = removeOperation(holding, history.map((o) => ({ ...o, type: o.type as Operation["type"] })), op.id); }
     catch { throw new ApiError("Une partie des titres de cet achat a déjà été vendue : supprimez d’abord la vente."); }
     if (!next.position) { if (holding) await tx.holding.delete({ where: { id: holding.id } }); }
-    else if (holding) await tx.holding.update({ where: { id: holding.id }, data: next.position });
+    else if (holding) {
+      // Titre non coté : il reprend le prix d'avant, si c'est bien cette opération qui l'avait fixé.
+      const last = [...history].sort((a, b) => a.date.getTime() - b.date.getTime()).at(-1);
+      const priced = holding.manualPrice !== null && last?.id === op.id && op.price === holding.manualPrice && op.manualPrice !== null;
+      await tx.holding.update({ where: { id: holding.id }, data: { ...next.position, ...(priced && { manualPrice: op.manualPrice }) } });
+    }
     else {
       const assetType = op.assetType ?? (/-(EUR|USD)$/.test(op.symbol) ? "crypto" : "stock");
       await tx.holding.create({ data: { portfolioId: op.portfolioId, symbol: op.symbol, name: op.name, currency: op.currency, assetType, manualPrice: op.manualPrice, ...next.position } });
@@ -24,7 +29,9 @@ export const DELETE = route(async ({ params, query }) => prisma.$transaction(asy
   }
   if (undo && op.cashDelta) {
     const portfolio = await tx.portfolio.findUniqueOrThrow({ where: { id: op.portfolioId } });
-    await tx.portfolio.update({ where: { id: portfolio.id }, data: { cash: Math.max(0, round2(portfolio.cash - op.cashDelta)) } });
+    const cash = round2(portfolio.cash - op.cashDelta);
+    if (cash < 0) throw new ApiError(`L’argent de cette opération a déjà servi : ${formatMoney(op.cashDelta, portfolio.currency)} versés, ${formatMoney(portfolio.cash, portfolio.currency)} restants. Supprimez d’abord l’achat qu’il a payé, ou corrigez les espèces du portefeuille.`);
+    await tx.portfolio.update({ where: { id: portfolio.id }, data: { cash } });
   }
   await tx.investmentTransaction.delete({ where: { id: op.id } });
 }));

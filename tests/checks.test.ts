@@ -155,7 +155,7 @@ describe("résumé des dépenses à copier", () => {
     from: "2026-11-01", to: "2026-11-30", pastMonths: 6, totals: { income: 2850, expense: 1640, saved: 300, net: 1210, savingsRate: 0.4246 },
     previous: { from: "2026-10-01", to: "2026-10-31", expense: 1743, hasData: true, partial: false },
     expenses: [{ name: "Alimentation", total: 410, count: 7, share: 0.25, previous: 300 }], merchants: [{ name: "Boutique Exemple", total: 97, count: 2, category: "Shopping" }],
-    biggest: [{ date: "2026-11-01", description: "Loyer", amount: 890, category: "Logement" }], subscriptions: [{ name: "Netflix", monthly: 14.99, frequency: "chaque mois" }], checks,
+    biggest: [{ date: "2026-11-01", description: "Loyer", amount: 890, category: "Logement", times: 1 }], subscriptions: [{ name: "Netflix", monthly: 14.99, frequency: "chaque mois" }], checks,
   };
   it("donne les chiffres et les points déjà repérés", () => {
     const t = expensesSummary(report, { amounts: true });

@@ -1,4 +1,4 @@
-import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthStart, type Day, type Month } from "@/lib/dates";
+import { addDays, addMonths, addMonthsToDay, daysBetween, monthEnd, monthOf, monthRange, monthStart, type Day, type Month } from "@/lib/dates";
 import { cleanLabel, merchantKey, withoutMonth } from "@/lib/import/labels";
 import { round2, sum } from "@/lib/money";
 
@@ -131,6 +131,31 @@ export function previousPeriod(from: Day, to: Day): { from: Day; to: Day } {
   }
   const length = daysBetween(from, to) + 1;
   return { from: addDays(from, -length), to: addDays(from, -1) };
+}
+
+/** Même moment de la période d'avant : le 24 décembre se compare au 24 novembre, ou au 24 juin sur six mois. */
+export function samePoint(from: Day, to: Day, now: Day): Day {
+  const before = previousPeriod(from, to);
+  const whole = from === monthStart(monthOf(from)) && to === monthEnd(monthOf(to));
+  const day = whole ? addMonthsToDay(now, -monthRange(monthOf(from), monthOf(to)).length) : addDays(before.from, daysBetween(from, now));
+  return day < before.to ? day : before.to;
+}
+
+/** Les opérations couvrent-elles toute la période ? Chaque mois renseigné, et rien ne commence en cours de route. */
+export function isCovered(txs: { date: Day }[], from: Day, to: Day): boolean {
+  const covered = coveredMonths(txs);
+  return monthRange(monthOf(from), monthOf(to)).every((m) => covered.has(m)) && txs.some((t) => t.date <= addDays(from, 7));
+}
+
+export type BigExpense = ReportTx & { times: number };
+/** Les plus grosses dépenses. Un même paiement répété, comme un loyer, tient sur une ligne. */
+export function biggestExpenses(txs: ReportTx[], isNeutral: NeutralLookup, count: number): BigExpense[] {
+  const groups = new Map<string, BigExpense>();
+  for (const t of joinSplits(txs.filter((x) => x.type === "expense" && x.amount > 0 && !isNeutral(x.category, x.type)))) {
+    const key = `${merchantKey(t.description)}|${t.amount}`, g = groups.get(key);
+    groups.set(key, { ...(g && g.date > t.date ? g : t), times: (g?.times ?? 0) + 1 });
+  }
+  return [...groups.values()].sort((a, b) => b.amount - a.amount).slice(0, count);
 }
 
 export interface Trend { type: "expense" | "income"; months: { month: Month; amount: number }[]; average: number }

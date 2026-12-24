@@ -44,9 +44,7 @@ export function route(fn: (ctx: Context) => Promise<unknown>) {
     } catch (error) {
       if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status });
       if (error instanceof z.ZodError) {
-        const issue = error.issues[0];
-        const field = issue.path.join(".");
-        return NextResponse.json({ error: `Donnée invalide${field ? ` (${field})` : ""} : ${issue.message}` }, { status: 400 });
+        return NextResponse.json({ error: explain(error.issues[0]) }, { status: 400 });
       }
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === "P2025") return NextResponse.json({ error: notFound().message }, { status: 404 });
@@ -57,6 +55,14 @@ export function route(fn: (ctx: Context) => Promise<unknown>) {
       return NextResponse.json({ error: "Une erreur inattendue s’est produite. Rien n’a été enregistré." }, { status: 500 });
     }
   };
+}
+
+/** Les formulaires vérifient avant d'envoyer : ce message ne sert que de filet, sans nom de champ technique. */
+function explain(issue: z.core.$ZodIssue): string {
+  if (issue.code === "too_big") return issue.origin === "string" ? `Un texte est trop long : ${issue.maximum} caractères au maximum.` : issue.origin === "array" ? `Trop d’éléments à la fois : ${issue.maximum} au maximum.` : `Un nombre est trop grand : ${Number(issue.maximum).toLocaleString("fr-FR")} au maximum.`;
+  if (issue.code === "too_small") return issue.origin === "string" ? "Un champ obligatoire est vide." : issue.origin === "array" ? "Rien à enregistrer." : `Un nombre est trop petit : ${issue.inclusive ? "" : "plus de "}${Number(issue.minimum).toLocaleString("fr-FR")}${issue.inclusive ? " au minimum" : ""}.`;
+  if (issue.code === "custom") return `Une valeur n’est pas acceptée : ${issue.message}.`;
+  return "Une valeur manque ou n’est pas lisible. Vérifiez votre saisie.";
 }
 
 // ─── Types de champs ─────────────────────────────────────────────────────────

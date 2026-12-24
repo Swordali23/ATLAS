@@ -38,6 +38,13 @@ export function dueDates(from: Day, f: Frequency, until: Day, anchor?: number, m
   return out;
 }
 
+/** Première échéance à venir : une pause ne se rattrape pas. */
+export function resumeOn(due: Day, f: Frequency, now: Day, anchor?: number): Day {
+  let d = due;
+  while (d < now) d = nextDue(d, f, anchor);
+  return d;
+}
+
 export interface Occurrence { id: string; date: Day; amount: number; description: string; category: string; type: string; accountId: string }
 
 export interface Detected {

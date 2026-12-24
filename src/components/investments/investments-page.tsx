@@ -91,7 +91,7 @@ function PortfolioCard({ p, onOpen }: { p: PortfolioDto; onOpen: (kind: "portfol
   return (
     <Card id={p.id} className="scroll-mt-20 pb-2">
       <CardHeader title={<span className="flex items-center gap-2"><Dot color={p.color} />{p.name}{p.name !== PORTFOLIO_LABELS[p.type] && <Badge>{PORTFOLIO_LABELS[p.type] ?? p.type}</Badge>}</span>}
-        hint={<><Money value={p.value} className="font-semibold text-ink" />{p.cost > 0 && <>, <Money value={p.gain} sign tone /> ({formatPercent(p.gainPercent, { sign: true })})</>}{!life && p.cash > 0 && <>, dont <Money value={p.cash} currency={p.currency} /> d’espèces</>}</>}>
+        hint={<><Money value={p.value} className="font-semibold text-ink" />{p.cost > 0 && <>, <Money value={p.gain} sign tone /> ({formatPercent(p.gainPercent, { sign: true })})</>}{!p.whole && p.cash > 0 && <>, dont <Money value={p.cash} currency={p.currency} /> d’espèces</>}</>}>
         {!life && <Button size="sm" variant="secondary" onClick={() => onOpen("operation", null)}><HandCoins />Opération</Button>}
         <Menu trigger={<Button size="icon-sm" variant="ghost" aria-label={`Actions pour ${p.name}`}><Ellipsis /></Button>}><MenuItem onSelect={() => onOpen("holding", null)}><Plus />Ajouter une position</MenuItem>{life && <MenuItem onSelect={() => onOpen("operation", null)}><HandCoins />Enregistrer une opération</MenuItem>}<MenuItem onSelect={() => onOpen("portfolio", null)}><Pencil />Modifier le portefeuille</MenuItem></Menu>
       </CardHeader>
@@ -136,6 +136,7 @@ interface Dividends { months: { month: string; amount: number }[]; upcoming: { s
 function DividendsView() {
   const { data: d, error, mutate } = useApi<Dividends>("/api/dividends");
   const m = useMoney();
+  const [all, setAll] = React.useState(false);
   if (error && !d) return <Card><ErrorState error={error} retry={() => mutate()} /></Card>;
   if (!d) return <Skeleton className="h-80 rounded-2xl" />;
   if (!d.yearly && !d.received.length) return <Card><Empty icon={HandCoins} title="Aucun dividende en vue">Vos titres n’en ont pas versé sur les douze derniers mois. Les fonds dits « capitalisants » les réinvestissent directement.</Empty></Card>;
@@ -143,7 +144,7 @@ function DividendsView() {
     <>
       <Card className="pb-4"><div className="flex flex-wrap items-end gap-x-10 gap-y-3 px-5 pt-5"><div><p className="text-muted">Attendus sur douze mois</p><p className="display text-4xl font-semibold">{m.round(d.yearly)}</p></div><p className="pb-1 text-muted">soit {formatPercent(d.yieldRate)} de vos titres cotés, {m.round(d.yearly / 12)} par mois en moyenne</p></div><div className="px-3 pt-4 sm:px-5"><MonthBars data={d.months} name="Dividendes attendus" /></div><p className="px-5 pt-2 text-sm text-muted">Estimation : les versements de l’an dernier, avec vos quantités d’aujourd’hui, avant impôt.</p></Card>
       <div className="grid items-start gap-5 lg:grid-cols-2">
-        {d.upcoming.length > 0 && <Card className="pb-3"><CardHeader title="Prochains versements" /><ul className="px-5 pt-2">{d.upcoming.slice(0, 12).map((u) => <li key={`${u.symbol}${u.date}`} className="flex items-baseline gap-3 py-1.5"><span className="num w-28 shrink-0 whitespace-nowrap text-sm text-muted">vers le {formatDayShort(u.date)}</span><span className="min-w-0 flex-1 truncate">{u.name}</span><Money value={u.amount} className="font-semibold" /></li>)}</ul></Card>}
+        {d.upcoming.length > 0 && <Card className="pb-3"><CardHeader title="Prochains versements" /><ul className="px-5 pt-2">{d.upcoming.slice(0, all ? undefined : 12).map((u) => <li key={`${u.symbol}${u.date}`} className="flex items-baseline gap-3 py-1.5"><span className="num w-28 shrink-0 whitespace-nowrap text-sm text-muted">vers le {formatDayShort(u.date)}</span><span className="min-w-0 flex-1 truncate">{u.name}</span><Money value={u.amount} className="font-semibold" /></li>)}</ul>{!all && d.upcoming.length > 12 && <Button variant="link" size="inline" className="mx-5 mt-2 text-sm" onClick={() => setAll(true)}>Voir les {d.upcoming.length - 12} suivants</Button>}</Card>}
         <Card className="pb-3"><CardHeader title="Reçus" hint="Ceux que vous enregistrez dans vos portefeuilles." />{d.received.length ? <ul className="px-5 pt-2">{d.received.slice(0, 20).map((r) => <li key={r.id} className="flex items-baseline gap-3 py-1.5"><span className="num w-20 shrink-0 text-sm text-muted">{formatDayShort(r.date)}</span><span className="min-w-0 flex-1 truncate">{r.name}</span><Money value={r.amount} className="font-semibold" /></li>)}</ul> : <p className="px-5 py-3 text-muted">Aucun pour l’instant.</p>}</Card>
       </div>
     </>

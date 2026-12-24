@@ -23,9 +23,9 @@ import { cn } from "@/lib/utils";
 import { applyDue } from "./apply";
 import { ForecastList, useForecasts } from "./forecast";
 
-export interface RecurringItem { id: string; accountId: string; type: "income" | "expense"; amount: number; description: string; category: string | null; frequency: Frequency; startDate: string; nextDue: string; lastSeen: string | null; isActive: boolean; autoApply: boolean; account: { name: string; currency: string } }
+export interface RecurringItem { id: string; accountId: string; type: "income" | "expense"; amount: number; euros: number; description: string; category: string | null; frequency: Frequency; startDate: string; nextDue: string; lastSeen: string | null; isActive: boolean; autoApply: boolean; account: { name: string; currency: string } }
 export interface RecurringData { items: RecurringItem[]; detected: Detected[] }
-type Draft = Partial<Omit<RecurringItem, "id" | "account" | "lastSeen">>;
+type Draft = Partial<Omit<RecurringItem, "id" | "account" | "lastSeen" | "euros">>;
 
 export const dueLabel = (day: string) => { const d = daysBetween(today(), day); return d < 0 ? `En retard, prévu le ${formatDayShort(day)}` : d === 0 ? "Aujourd’hui" : d === 1 ? "Demain" : d < 14 ? `Dans ${d} jours` : `Le ${formatDayShort(day)}`; };
 
@@ -35,7 +35,7 @@ export function RecurringPage() {
   const [dialog, setDialog] = React.useState<{ open: boolean; item: RecurringItem | null; draft: Draft | null }>({ open: false, item: null, draft: null });
   const m = useMoney();
   const active = data?.items.filter((i) => i.isActive) ?? [];
-  const cost = (type: string) => sum(active.filter((i) => i.type === type).map((i) => monthlyCost(i.amount, i.frequency)));
+  const cost = (type: string) => sum(active.filter((i) => i.type === type).map((i) => monthlyCost(i.euros, i.frequency)));
   const out = cost("expense"), incoming = cost("income");
   const confirm = useConfirm();
   const [busy, setBusy] = React.useState<string | null>(null);

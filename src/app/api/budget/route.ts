@@ -22,8 +22,6 @@ export const PUT = route(async ({ body }) => {
       for (const c of budgetChanges(lines, month, round2(amount), scope)) {
         await tx.budget.upsert({ where: { categoryId_month: { categoryId, month: c.month } }, update: { amount: c.amount }, create: { categoryId, ...c } });
       }
-      // « À partir de ce mois » remplace ce qui était prévu ensuite.
-      if (scope === "from") await tx.budget.deleteMany({ where: { categoryId, month: { gt: month } } });
     }
   });
   return getBudget(month);
