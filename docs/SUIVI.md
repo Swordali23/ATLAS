@@ -9,7 +9,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Catégories libres, classement automatique qui apprend, budgets par catégorie avec report
 - Bilan d'un mois ou d'une période, abonnements repérés, échéances
 - Patrimoine : comptes, immobilier, crédits, rapport PDF
-- Investissements : cours, opérations, dividendes, alertes, analyse, assurance vie
+- Investissements : cours, opérations, dividendes, alertes, analyse, assurance vie, résumé à copier dans Claude (avec ou sans les montants)
 - Objectifs, simulateurs (immobilier, épargne, retraite), recherche `Ctrl K`
 - Sauvegarde, restauration (ancienne version comprise), export CSV
 - Téléphone (mise en page), thème sombre, montants masqués
@@ -24,6 +24,11 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Fiscalité de l'assurance vie : estimation indicative.
 - Virement entre deux comptes de devises différentes : à saisir en deux opérations.
 - Atlas ne répond qu'à l'ordinateur où il tourne : pas d'accès depuis le téléphone.
+
+## Choix faits
+
+- Pas d'assistant IA intégré : il serait facturé à l'usage, en plus de l'abonnement Claude. Le résumé à copier le remplace, et Atlas n'envoie rien.
+- Pas de section trading : ce serait une application à part.
 
 ## Idées pour la suite
 
