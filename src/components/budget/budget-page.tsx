@@ -40,7 +40,7 @@ export function BudgetPage() {
   const idle = without.filter((c) => c.spent === 0);
 
   return (
-    <Page title="Budget" actions={<><MonthNav value={month} onChange={setMonth} />{data && data.allocated > 0 && <Button variant="secondary" onClick={() => setAllocate(true)}><SlidersHorizontal />Répartir</Button>}<Button variant="secondary" onClick={() => setCategory({ open: true, item: null })}><Plus />Catégorie</Button></>}>
+    <Page title="Budget" actions={<><MonthNav value={month} onChange={setMonth} className="max-sm:w-full" />{data && data.allocated > 0 && <Button variant="secondary" className="max-sm:flex-1" onClick={() => setAllocate(true)}><SlidersHorizontal />Répartir</Button>}<Button variant="secondary" className="max-sm:flex-1" onClick={() => setCategory({ open: true, item: null })}><Plus />Catégorie</Button></>}>
       {error && !data ? <Card><ErrorState error={error} retry={() => mutate()} /></Card> : !data ? <Loading /> : (
         <>
           {withBudget.length > 0 ? <Summary budget={data} /> : (

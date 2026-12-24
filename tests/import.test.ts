@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanLabel, closingBalance, decodeText, fingerprint, markDuplicates, merchantKey, readStatement, tableFromText } from "@/lib/import";
+import { cleanLabel, closingBalance, decodeText, findCopies, fingerprint, markDuplicates, merchantKey, readStatement, tableFromText } from "@/lib/import";
 import { parseAmount, parseAmountExpression } from "@/lib/money";
 
 const read = (s: string) => readStatement(tableFromText(s));
@@ -127,6 +127,17 @@ describe("doublons", () => {
   it("compte les occurrences", () => {
     expect(markDuplicates([a, a, a], [fingerprint({ ...a, label: "café du coin" }), fingerprint(a)])).toEqual([true, true, false]);
   });
+  it("reconnaît le même mois exporté dans un autre format", () => {
+    const at = (label: string, amount = 2100) => ({ date: "2026-12-10", amount, label });
+    const csv = [at("VIR SEPA EMPLOYEUR EXEMPLE SALAIRE DECEMBRE"), at("CARTE 09/12 CAFE DU COIN", -2)];
+    expect(findCopies([at("VIR SEPA EMPLOYEUR EXEMPLE")], [false], csv)).toEqual([0]);
+    // Même montant le même jour, mais ailleurs ou un autre jour : une autre opération.
+    expect(findCopies([at("BOULANGERIE PAUL", -2), { ...at("CAFE DU COIN", -2), date: "2026-12-11" }], [false, false], csv)).toEqual([-1, -1]);
+    // Le premier café est déjà là : le second est bien nouveau.
+    expect(findCopies([at("CARTE 09/12 CAFE DU COIN", -2), at("CARTE 09/12 CAFE DU COIN", -2)], [true, false], csv)).toEqual([-1, -1]);
+    expect(findCopies([at("VIREMENT", 50)], [false], [at("VIREMENT RECU", 50)])).toEqual([0]);
+    expect(findCopies([at("CHEQUE 123", -30)], [false], [at("CHEQUE 456", -30)])).toEqual([-1]);
+  });
 });
 
 describe("solde de fin", () => {
@@ -178,5 +189,40 @@ describe("libellés avec date collée", () => {
     expect(cleanLabel("CB LE PETIT CHEF", "2026-07-03")).toBe("Le Petit Chef");
     expect(cleanLabel("CB LE 12/11 BIOCOOP")).toBe("Biocoop");
     expect(cleanLabel("PRLV SEPA NETFLIX.COM")).toBe("Netflix.com");
+  });
+});
+
+describe("formats de logiciels de comptes", () => {
+  const head = "OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\nCHARSET:1252\n\n<OFX><BANKMSGSRSV1><STMTTRNRS>";
+  const account = (id: string, list: string, end = "<LEDGERBAL><BALAMT>1250.55<DTASOF>20261130</LEDGERBAL><AVAILBAL><BALAMT>9999.00<DTASOF>20261130</AVAILBAL>") =>
+    `<STMTRS><CURDEF>EUR<BANKACCTFROM><ACCTID>${id}</BANKACCTFROM><BANKTRANLIST><DTSTART>20261101<DTEND>20261130\n${list}</BANKTRANLIST>${end}</STMTRS>`;
+  const card = "<STMTTRN>\n<TRNTYPE>DEBIT\n<DTPOSTED>20261130120000[+1:CET]\n<TRNAMT>-42.10\n<FITID>1\n<NAME>CARTE 28/11 H&amp;M PARIS\n<MEMO>FACTURE 12\n</STMTTRN>";
+
+  it("OFX 1 : balises non fermées, solde comptable", () => {
+    const s = read(`${head}${account("1", `${card}<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261128<TRNAMT>+2450,00<FITID>2<MEMO>VIR ACME SAS</STMTTRN>`)}</OFX>`);
+    expect(s.rows.map((r) => [r.date, r.label, r.details, r.amount, r.currency])).toEqual([
+      ["2026-11-30", "CARTE 28/11 H&M PARIS", "FACTURE 12", -42.1, "EUR"], ["2026-11-28", "VIR ACME SAS", "", 2450, "EUR"]]);
+    expect(s.stated).toBe(1250.55);
+  });
+  it("OFX 2 : XML, solde négatif, sans solde", () => {
+    const xml = (end: string) => `<?xml version="1.0" encoding="UTF-8"?><?OFX OFXHEADER="200"?><OFX><CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS><CURDEF>EUR</CURDEF><BANKTRANLIST><STMTTRN><DTPOSTED>20260105</DTPOSTED><TRNAMT>-1234.5</TRNAMT><NAME>Caf&#233; de la Gare</NAME></STMTTRN></BANKTRANLIST>${end}</CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>`;
+    const s = read(xml("<LEDGERBAL><BALAMT>-80.00</BALAMT><DTASOF>20260105</DTASOF></LEDGERBAL>"));
+    expect(s.rows.map((r) => [r.date, r.label, r.amount])).toEqual([["2026-01-05", "Café de la Gare", -1234.5]]);
+    expect(s.stated).toBe(-80);
+    expect(read(xml("")).stated).toBeNull();
+  });
+  it("OFX : plusieurs comptes refusés, un compte vide ignoré", () => {
+    expect(() => read(`${head}${account("1", card)}${account("2", card)}</OFX>`)).toThrow("plusieurs comptes");
+    expect(read(`${head}${account("1", "")}${account("2", card)}</OFX>`).rows).toHaveLength(1);
+    expect(() => read(`${head}${account("1", "")}</OFX>`)).toThrow("aucune opération");
+  });
+  it("QIF : dates et montants à la française", () => {
+    const s = read("!Type:Bank\nD30/11/2026\nT-1 042,10\nPLOYER NOVEMBRE\nMRef 12\n^\nD05/11'26\nT2 450,00\nMVIR ACME SAS\n^\n");
+    expect(s.rows.map((r) => [r.date, r.label, r.details, r.amount])).toEqual([["2026-11-30", "LOYER NOVEMBRE", "Ref 12", -1042.1], ["2026-11-05", "VIR ACME SAS", "", 2450]]);
+  });
+  it("QIF : dates américaines, solde initial et ventilation ignorés", () => {
+    const s = read("!Account\nNCompte\nTBank\n^\n!Type:Bank\nD1/ 1'26\nT500.00\nPOpening Balance\n^\nD12/25/2026\nT-1,042.10\nPShop\nSVoyages\n$-1,000.00\nSRepas\n$-42.10\n^");
+    expect(s.rows.map((r) => [r.date, r.label, r.amount])).toEqual([["2026-12-25", "Shop", -1042.1]]);
+    expect(() => read("!Account\nNA\n^\n!Type:Bank\nD01/11/2026\nT-1\nPX\n^\n!Account\nNB\n^\n!Type:Bank\nD01/11/2026\nT-1\nPX\n^")).toThrow("plusieurs comptes");
   });
 });

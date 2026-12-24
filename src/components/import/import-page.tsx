@@ -124,9 +124,9 @@ function DropZone({ onFiles, busy, error }: { onFiles: (f: FileList) => void; bu
       <div className="flex flex-col items-center text-center">
         <span className="mb-4 grid size-14 place-items-center rounded-2xl bg-primary-soft text-primary"><FileSpreadsheet className="size-7" /></span>
         <h2 className="text-xl font-semibold">Déposez votre relevé ici</h2>
-        <p className="mt-1 max-w-md text-muted">Fichier CSV ou Excel (.xlsx), de n’importe quelle banque et sur la période de votre choix. Plusieurs fichiers du même compte à la fois, c’est possible.</p>
+        <p className="mt-1 max-w-md text-muted">Fichier CSV, Excel (.xlsx), OFX ou QIF, de n’importe quelle banque et sur la période de votre choix. Plusieurs fichiers du même compte à la fois, c’est possible.</p>
         <Button size="lg" className="mt-6" pending={busy} onClick={() => input.current?.click()}><FileUp />Choisir un fichier</Button>
-        <input ref={input} type="file" multiple accept=".csv,.tsv,.txt,.xlsx,.xls" className="hidden" aria-label="Fichier de relevé" onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
+        <input ref={input} type="file" multiple accept=".csv,.tsv,.txt,.xlsx,.xls,.ofx,.qfx,.qif" className="hidden" aria-label="Fichier de relevé" onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
         {error && <Notice tone="bad" icon={CircleAlert} className="mt-5 max-w-lg text-left"><span role="alert">{error}</span></Notice>}
         <p className="mt-6 flex items-center gap-2 text-sm text-muted"><Lock className="size-4 shrink-0" />Le fichier est lu sur votre ordinateur et n’est envoyé nulle part.</p>
       </div>

@@ -10,12 +10,12 @@ import { cn } from "@/lib/utils";
 const NAMES = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
 /** `value` vide : aucun mois choisi, `label` dit ce qui est affiché. `onAll` propose toutes les dates. */
-export function MonthNav({ value, onChange, max, label, onAll }: { value: Month | null; onChange: (m: Month) => void; max?: Month; label?: string; onAll?: () => void }) {
+export function MonthNav({ value, onChange, max, label, onAll, className }: { value: Month | null; onChange: (m: Month) => void; max?: Month; label?: string; onAll?: () => void; className?: string }) {
   const [open, setOpen] = React.useState(false);
   const now = currentMonth();
   const [year, setYear] = React.useState(Number((value ?? now).slice(0, 4)));
   return (
-    <div className="inline-flex items-center rounded-lg border border-line bg-surface">
+    <div className={cn("inline-flex items-center justify-between rounded-lg border border-line bg-surface", className)}>
       {value && <Button variant="ghost" size="icon" onClick={() => onChange(addMonths(value, -1))} aria-label="Mois précédent"><ChevronLeft /></Button>}
       <Popover open={open} onOpenChange={(v) => { setOpen(v); setYear(Number((value ?? now).slice(0, 4))); }} align="center" className="w-64 p-3" trigger={<button type="button" className="h-10 min-w-36 rounded-md px-2 font-medium hover:bg-sunken">{value ? formatMonth(value) : label}</button>}>
         <div className="mb-2 flex items-center justify-between"><Button variant="ghost" size="icon-sm" onClick={() => setYear(year - 1)} aria-label="Année précédente"><ChevronLeft /></Button><span className="num font-semibold">{year}</span><Button variant="ghost" size="icon-sm" onClick={() => setYear(year + 1)} aria-label="Année suivante"><ChevronRight /></Button></div>

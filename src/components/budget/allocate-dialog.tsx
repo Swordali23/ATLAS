@@ -52,7 +52,7 @@ function Form({ onOpenChange, budget }: { onOpenChange: (v: boolean) => void; bu
         {items.map((c) => (
           <li key={c.id} className="flex items-center gap-3 py-1">
             <IconTile icon={c.icon} color={c.color} />
-            <label htmlFor={`b-${c.id}`} className="min-w-0 flex-1 truncate font-medium">{c.name}{c.average > 0 && <span className="block text-sm font-normal text-muted">{m.round(c.average)} par mois en moyenne</span>}</label>
+            <label htmlFor={`b-${c.id}`} className="min-w-0 flex-1 truncate font-medium">{c.name}{c.average > 0 && <span className="block text-sm font-normal text-muted">Moyenne : {m.round(c.average)}</span>}</label>
             <div className="w-32"><AmountInput id={`b-${c.id}`} value={values[c.id] ?? ""} onValue={(v) => setValues((s) => ({ ...s, [c.id]: v }))} placeholder="0" className="text-right" /></div>
           </li>
         ))}

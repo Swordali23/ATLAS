@@ -148,9 +148,11 @@ describe("analyse", () => {
     expect([p("AI.PA", "Air Liquide", "stock", 1), p("AAPL", "Apple", "stock", 1), p("CW8.PA", "Amundi MSCI World", "etf", 1), p("PE500.PA", "Amundi PEA S&P 500", "etf", 1), p("BTC-EUR", "Bitcoin", "crypto", 1), p("X", "SCPI", "other", 1)].map(regionOf)).toEqual(["France", "États-Unis", "Monde", "États-Unis", "Crypto", "Non déterminé"]);
   });
   it("note entre 0 et 100", () => {
-    expect(diversification([], 0).score).toBeLessThan(15);
-    expect(diversification([p("AAPL", "Apple", "stock", 100)], 1).score).toBeLessThan(40);
-    expect(diversification([p("CW8.PA", "Amundi MSCI World", "etf", 100)], 4).score).toBe(100);
+    expect(diversification([], {}).score).toBeLessThan(15);
+    expect(diversification([p("AAPL", "Apple", "stock", 100)], { "Actions et fonds": 100 }).score).toBeLessThan(40);
+    expect(diversification([p("CW8.PA", "Amundi MSCI World", "etf", 100)], { "Liquidités": 50, "Actions et fonds": 100, Immobilier: 90, "Assurance vie": 40 }).score).toBe(100);
+    // Une classe minuscule ne compte pas : presque tout est en liquidités.
+    expect(diversification([p("CW8.PA", "Amundi MSCI World", "etf", 100)], { "Liquidités": 9000, "Actions et fonds": 100, Crypto: 50, "Assurance vie": 90 }).score).toBe(79);
   });
   it("alerte sur la trésorerie et la crypto", () => {
     const ids = advice({ classes: { "Liquidités": 1000, Crypto: 900 }, positions: [{ ...p("BTC-EUR", "Bitcoin", "crypto", 900), portfolioType: "CRYPTO" }], portfolioTypes: ["CRYPTO"], cash: 1000, monthlyExpense: 900, hasBudget: true, debts: 0 }).map((a) => a.id);

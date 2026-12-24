@@ -17,11 +17,10 @@ export const GET = route(async () => {
   const total = sum(positions.map((p) => p.value));
   const regions = new Map<string, number>();
   for (const p of positions) { const r = regionOf(p); regions.set(r, (regions.get(r) ?? 0) + p.value); }
-  const classCount = Object.values(net.classes).filter((v) => v > 0).length;
   return {
     classes: net.classes, net: net.net, target: target ? (JSON.parse(target.value) as Record<string, number>) : null,
     regions: [...regions].map(([name, value]) => ({ name, value: round2(value), share: total > 0 ? value / total : 0 })).sort((a, b) => b.value - a.value),
-    ...diversification(positions, classCount),
+    ...diversification(positions, net.classes),
     performance: positions.map((p) => ({ symbol: p.symbol, name: p.name, gain: round2(p.value - p.cost), percent: p.cost > 0 ? p.value / p.cost - 1 : 0 })).sort((a, b) => b.percent - a.percent),
     advice: advice({ classes: net.classes, positions, portfolioTypes: inv.portfolios.map((p) => p.type), cash: net.classes["Liquidités"] ?? 0, monthlyExpense: average.expense, hasBudget: budgets > 0, debts: net.debts }),
     average, count: positions.length,

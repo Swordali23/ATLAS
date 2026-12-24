@@ -3,6 +3,7 @@ import { parseAmount, round2 } from "@/lib/money";
 import { categorize } from "@/lib/categorize";
 import { normalize } from "@/lib/text";
 import type { Cell } from "./csv";
+import { isGeneric, merchantKey } from "./labels";
 
 export type DateOrder = "dmy" | "mdy";
 
@@ -326,4 +327,25 @@ export function markDuplicates<T extends { date: Day; amount: number; label: str
     if (n > 0) { left.set(f, n - 1); return true; }
     return false;
   });
+}
+
+/**
+ * Le même mois exporté dans un autre format (CSV puis OFX) : même jour, même montant, même commerçant,
+ * mais un libellé coupé ou complété. Rend, pour chaque ligne, l'opération existante qui lui ressemble, ou -1.
+ */
+export function findCopies(rows: { date: Day; amount: number; label: string }[], duplicate: boolean[], existing: { date: Day; amount: number; label: string }[]): number[] {
+  const day = (r: { date: Day; amount: number }) => `${r.date}|${round2(r.amount).toFixed(2)}`;
+  const left = new Map<string, number[]>();
+  existing.forEach((e, i) => left.set(day(e), [...(left.get(day(e)) ?? []), i]));
+  const take = (r: (typeof rows)[number], match: (e: (typeof rows)[number]) => boolean) => {
+    const list = left.get(day(r)) ?? [], k = list.findIndex((i) => match(existing[i]));
+    return k < 0 ? -1 : list.splice(k, 1)[0];
+  };
+  // Les doublons exacts prennent d'abord leur place : deux achats identiques le même jour restent deux.
+  rows.forEach((r, i) => { if (duplicate[i]) take(r, (e) => fingerprint(e) === fingerprint(r)); });
+  const flat = (s: string) => normalize(s).replace(/ /g, "");
+  return rows.map((r, i) => (duplicate[i] ? -1 : take(r, (e) => {
+    const a = flat(r.label), b = flat(e.label), key = merchantKey(r.label);
+    return (Math.min(a.length, b.length) >= 8 && (a.startsWith(b) || b.startsWith(a))) || (!isGeneric(key) && key === merchantKey(e.label));
+  })));
 }
