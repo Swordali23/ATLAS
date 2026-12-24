@@ -11,6 +11,7 @@ import { Money } from "@/components/privacy";
 import { useApi } from "@/lib/client";
 import { formatDay } from "@/lib/dates";
 import { normalize } from "@/lib/text";
+import { categoryKind } from "@/lib/report";
 import type { TxDto } from "@/lib/server/queries";
 import { NAV, useTxEditor } from "./shell";
 
@@ -44,7 +45,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           <div className="flex items-center gap-3 border-b border-line px-4"><Search className="size-5 text-muted" /><Command.Input autoFocus value={q} onValueChange={setQ} placeholder="Une opération, un montant, un titre, une page…" className="h-14 flex-1 bg-transparent text-base outline-none placeholder:text-muted" /></div>
           <Command.List className="max-h-[60vh] overflow-y-auto p-2">
             <Command.Empty className="px-3 py-8 text-center text-muted">Aucun résultat pour « {q} ».</Command.Empty>
-            {r && r.transactions.length > 0 && <Command.Group heading="Opérations" className={group}>{r.transactions.map((t) => { const c = find(t.category, t.type); return (
+            {r && r.transactions.length > 0 && <Command.Group heading="Opérations" className={group}>{r.transactions.map((t) => { const c = find(t.category, categoryKind(t)); return (
               <Command.Item key={t.id} value={`t${t.id}`} onSelect={go(() => edit(t))} className={item}><IconTile size="sm" icon={c?.icon ?? "arrow-left-right"} color={c?.color ?? "gray"} /><span className="min-w-0 flex-1 truncate">{t.description}<span className="block text-sm text-muted">{formatDay(t.date)}</span></span><Money value={t.type === "expense" ? -t.amount : t.amount} sign={t.type !== "transfer"} currency={t.account.currency} /></Command.Item>); })}</Command.Group>}
             {r && r.categories.length > 0 && <Command.Group heading="Catégories" className={group}>{r.categories.map((c) => <Command.Item key={c.id} value={`c${c.id}`} onSelect={go(() => router.push(`/transactions?categorie=${encodeURIComponent(c.name)}&type=${c.kind}`))} className={item}><IconTile size="sm" icon={c.icon} color={c.color} />{c.name}</Command.Item>)}</Command.Group>}
             {r && r.holdings.length > 0 && <Command.Group heading="Placements" className={group}>{r.holdings.map((h) => <Command.Item key={h.id} value={`h${h.id}`} onSelect={go(() => router.push(`/investissements?titre=${h.id}`))} className={item}><span className="flex-1 truncate">{h.name}</span><span className="text-sm text-muted">{h.symbol}, {h.portfolio}</span></Command.Item>)}</Command.Group>}

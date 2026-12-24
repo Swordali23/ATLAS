@@ -18,7 +18,7 @@ import { Input, Select } from "@/components/ui/fields";
 import { errorMessage, save, useApi } from "@/lib/client";
 import { formatDayHeading, formatMonth, formatPeriod, monthEnd, monthOf, monthStart } from "@/lib/dates";
 import { sum } from "@/lib/money";
-import type { Trend } from "@/lib/report";
+import { asSpending, type Trend } from "@/lib/report";
 import { plural } from "@/lib/text";
 import type { TxDto } from "@/lib/server/queries";
 import type { AccountDto } from "@/lib/server/wealth";
@@ -65,9 +65,9 @@ export function TransactionsPage() {
   const kinds = new Set(picked.map((t) => t.type));
   const kind = kinds.size === 1 && !kinds.has("transfer") ? ([...kinds][0] as "income" | "expense") : null;
 
-  const recategorize = async (category: string) => {
+  const recategorize = async (category: string, refund: boolean) => {
     if (!kind) return;
-    try { const r = await save<{ updated: number }>("PATCH", "/api/transactions", { ids: picked.map((t) => t.id), category, kind }); toast.success(`${plural(r.updated, "opération classée", "opérations classées")} dans ${category}`); setSelected(new Set()); } catch (e) { toast.error(errorMessage(e)); }
+    try { const r = await save<{ updated: number }>("PATCH", "/api/transactions", { ids: picked.map((t) => t.id), category, kind, refund }); toast.success(`${plural(r.updated, "opération classée", "opérations classées")} dans ${category}`); setSelected(new Set()); } catch (e) { toast.error(errorMessage(e)); }
   };
   const remove = async () => {
     const drop = async () => { await removeTransactions(picked.map((t) => t.id)); setSelected(new Set()); };
@@ -95,13 +95,13 @@ export function TransactionsPage() {
           <div className="sticky top-12 z-20 flex min-h-14 flex-wrap items-center gap-x-6 gap-y-2 border-b border-line bg-surface px-5 py-2.5 lg:top-0">
             <Checkbox aria-label="Tout sélectionner" checked={picked.length === 0 ? false : picked.length === data.items.length ? true : "indeterminate"} onCheckedChange={() => setSelected(picked.length ? new Set() : new Set(data.items.map((t) => t.id)))} />
             {picked.length ? (
-              <><span className="font-medium">{plural(picked.length, "sélectionnée")}</span><div className="ml-auto flex gap-2">{kind ? <CategoryPicker kind={kind} value="" onChange={recategorize} trigger={<Button size="sm" variant="soft"><Tag />Classer</Button>} /> : <span className="self-center text-sm text-muted">Pour classer, choisissez un seul type</span>}<Button size="sm" variant="secondary" className="text-bad" onClick={remove}><Trash2 />Supprimer</Button></div></>
+              <><span className="font-medium">{plural(picked.length, "sélectionnée")}</span><div className="ml-auto flex gap-2">{kind ? <CategoryPicker kind={kind} refund={kind === "income" ? false : undefined} value="" onChange={recategorize} trigger={<Button size="sm" variant="soft"><Tag />Classer</Button>} /> : <span className="self-center text-sm text-muted">Pour classer, choisissez un seul type</span>}<Button size="sm" variant="secondary" className="text-bad" onClick={remove}><Trash2 />Supprimer</Button></div></>
             ) : (
               <dl className="flex flex-1 flex-wrap gap-x-6 text-sm">{[["Dépenses", data.totals.expense], ["Revenus", data.totals.income], ...(data.totals.saved ? [["Mis de côté", data.totals.saved]] : [])].map(([l, v]) => <div key={l} className="flex gap-1.5"><dt className="text-muted">{l}</dt><dd className="font-semibold"><Money value={v as number} /></dd></div>)}</dl>
             )}
           </div>
           <div className="px-2 pb-3">
-            {days.map(([day, list]) => { const spent = sum(list.filter((t) => t.type === "expense").map((t) => t.amount)); return (
+            {days.map(([day, list]) => { const spent = sum(list.map(asSpending).filter((t) => t.type === "expense").map((t) => t.amount)); return (
               <section key={day}><h2 className="flex justify-between px-3 pb-1 pt-4 font-sans text-sm font-medium text-muted"><span>{formatDayHeading(day)}</span>{list.length > 1 && spent > 0 && <Money value={-spent} sign />}</h2>
                 <ul>{list.map((t) => <TransactionRow key={t.id} tx={t} accounts={accountNames} selected={selected.has(t.id)} onSelect={(v) => setSelected((s) => { const n = new Set(s); if (v) n.add(t.id); else n.delete(t.id); return n; })} />)}</ul></section>); })}
             {data.hasMore && size < MAX && <More busy={isLoading} onMore={() => setSize((s) => Math.min(MAX, s + 200))} />}

@@ -23,13 +23,14 @@ import { cn } from "@/lib/utils";
 import { MappingEditor } from "./mapping-editor";
 import { readFile } from "./read-file";
 
-interface Row extends StatementRow { description: string; category: string; guessed: "learned" | "keyword" | "none"; duplicate: boolean; similar: string | null; include: boolean; edited?: boolean }
+interface Row extends StatementRow { description: string; category: string; guessed: "learned" | "keyword" | "none"; duplicate: boolean; similar: string | null; include: boolean; edited?: boolean; refund?: boolean }
 interface Loaded { name: string; table: Cell[][]; statement: Statement; format: string }
 interface SavedMapping { mapping: ColumnMapping; headerIndex: number }
 const mappingKey = (format: string) => `mapping:${format}`.slice(0, 2000);
 interface Batch { id: string; fileName: string; count: number; periodStart: string; periodEnd: string; createdAt: string; account: { name: string } }
 
 const NEW = "__new__";
+const usual = (list: AccountDto[]) => list.find((a) => a.type === "checking")?.id ?? list[0]?.id ?? NEW;
 const kindOf = (r: { amount: number }) => (r.amount < 0 ? "expense" as const : "income" as const);
 
 export function ImportPage() {
@@ -42,7 +43,7 @@ export function ImportPage() {
   const [mapping, setMapping] = React.useState<number | null>(null);
   const [accountChoice, setAccount] = React.useState("");
   const [newName, setNewName] = React.useState("Compte courant");
-  const account = accountChoice || (accounts ? accounts.find((a) => a.type === "checking")?.id ?? accounts[0]?.id ?? NEW : "");
+  const account = accountChoice || (accounts ? usual(accounts) : "");
 
   /** Demande au serveur catégories et doublons pour ces lignes. */
   const prepare = async (loaded: Loaded[], accountId: string, keep: Row[] = []) => {
@@ -54,7 +55,7 @@ export function ImportPage() {
     setRows(all.map((r, i) => {
       const old = same ? keep[i] : undefined, auto = !info[i].duplicate && !info[i].similar;
       const chosen = old && old.include !== (!old.duplicate && !old.similar);
-      return { ...r, description: old?.edited ? old.description : info[i].description, category: old?.edited ? old.category : info[i].category, edited: old?.edited, guessed: info[i].source, duplicate: info[i].duplicate, similar: info[i].similar, include: chosen ? old.include : auto };
+      return { ...r, description: old?.edited ? old.description : info[i].description, category: old?.edited ? old.category : info[i].category, edited: old?.edited, refund: old?.refund, guessed: info[i].source, duplicate: info[i].duplicate, similar: info[i].similar, include: chosen ? old.include : auto };
     }));
   };
 
@@ -74,7 +75,8 @@ export function ImportPage() {
     setFiles(loaded);
     const broken = loaded.findIndex((l) => !l.statement.rows.length);
     setMapping(broken >= 0 ? broken : null);
-    if (broken < 0) await prepare(loaded, account); else setRows(null);
+    // Fichier déposé avant l'arrivée de la liste des comptes : on la demande.
+    if (broken < 0) await prepare(loaded, account || usual(await api<AccountDto[]>("GET", "/api/accounts"))); else setRows(null);
   });
 
   const changeAccount = (id: string) => { setAccount(id); if (files.length) void run(() => prepare(files, id, rows ?? [])); };
@@ -105,7 +107,7 @@ export function ImportPage() {
               const chosen = rows.filter((r) => r.include);
               let accountId = account;
               if (account === NEW) { if (!newName.trim()) throw new Error("Donnez un nom au compte."); accountId = (await api<{ id: string }>("POST", "/api/accounts", { name: newName.trim(), type: "checking" })).id; setAccount(accountId); }
-              const r = await api<{ imported: number; from: string; to: string }>("POST", "/api/import", { accountId, fileName: files.map((f) => f.name).join(", ").slice(0, 300), balance, rows: chosen.map((c) => ({ date: c.date, description: c.description.trim() || c.label.slice(0, 200), rawLabel: c.label.slice(0, 1000), category: c.category, amount: c.amount })) });
+              const r = await api<{ imported: number; from: string; to: string }>("POST", "/api/import", { accountId, fileName: files.map((f) => f.name).join(", ").slice(0, 300), balance, rows: chosen.map((c) => ({ date: c.date, description: c.description.trim() || c.label.slice(0, 200), rawLabel: c.label.slice(0, 1000), category: c.category, amount: c.amount, refund: !!c.refund })) });
               await refresh();
               toast.success(`${plural(r.imported, "opération importée", "opérations importées")}`);
               router.push(`/bilan?du=${r.from}&au=${r.to}&import=1`);
@@ -163,8 +165,8 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
   // Une ligne qu'on vient de classer reste visible dans « À classer ».
   const shown = rows.map((r, i) => ({ r, i })).filter(({ r }) => (view === "all" ? true : view === "unsorted" ? isUnsorted(r) || (r.include && r.edited) : isSkipped(r)));
   const dates = (chosen.length ? chosen : rows).map((r) => r.date).sort();
-  const neutral = (r: Row) => !!find(r.category, kindOf(r))?.isNeutral;
-  const spent = sum(chosen.filter((r) => r.amount < 0 && !neutral(r)).map((r) => -r.amount)), earned = sum(chosen.filter((r) => r.amount > 0 && !neutral(r)).map((r) => r.amount));
+  const neutral = (r: Row) => !!find(r.category, r.refund ? "expense" : kindOf(r))?.isNeutral;
+  const spent = sum(chosen.filter((r) => (r.amount < 0 || r.refund) && !neutral(r)).map((r) => -r.amount)), earned = sum(chosen.filter((r) => r.amount > 0 && !r.refund && !neutral(r)).map((r) => r.amount));
   const ignored = files.flatMap((f) => f.statement.ignored.map((i) => ({ ...i, file: f.name })));
   const foreign = [...new Set(rows.map((r) => r.currency).filter((c): c is string => !!c && /^[A-Z]{3}$/.test(c)))];
 
@@ -185,11 +187,13 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
   const currency = current?.currency ?? "EUR";
   const mismatch = foreign.length > 0 && foreign.some((c) => c !== currency) && !!current;
 
-  const setCategory = (index: number, category: string) => {
+  const setCategory = (index: number, category: string, refund: boolean) => {
     const row = rows[index];
+    // Un remboursement ne dit rien des autres : pas de règle retenue.
+    if (refund) { setRows((list) => list.map((r, i) => (i === index ? { ...r, category, refund, edited: true } : r))); return; }
     const key = merchantKey(row.label), kind = kindOf(row);
-    const same = rows.filter((r, i) => i !== index && kindOf(r) === kind && merchantKey(r.label) === key && r.category !== category).length;
-    setRows((list) => list.map((r, i) => (i === index || (kindOf(r) === kind && merchantKey(r.label) === key) ? { ...r, category, edited: true } : r)));
+    const same = rows.filter((r, i) => i !== index && kindOf(r) === kind && !r.refund && merchantKey(r.label) === key && r.category !== category).length;
+    setRows((list) => list.map((r, i) => (i === index || (kindOf(r) === kind && !r.refund && merchantKey(r.label) === key) ? { ...r, category, refund: false, edited: true } : r)));
     api("POST", "/api/rules", { label: row.label.slice(0, 200), kind, category }).then(() => toast.success(same ? `${plural(same + 1, "opération classée", "opérations classées")} dans ${category}` : `Classé dans ${category}`, { description: `Retenu pour « ${row.description} ».` }), () => {});
   };
 
@@ -222,12 +226,12 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
         </div>
         {view === "skipped" && <p className="px-5 pt-3 text-sm text-muted">Ces opérations semblent déjà dans Atlas. Elles sont décochées pour ne pas compter deux fois.</p>}
         <ul className="px-2 py-2">
-          {shown.slice(0, limit).map(({ r, i }) => { const c = find(r.category, kindOf(r)); return (
+          {shown.slice(0, limit).map(({ r, i }) => { const c = find(r.category, r.refund ? "expense" : kindOf(r)); return (
             <li key={i} className={cn("flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-sunken/60", !r.include && "opacity-55")}>
               <Checkbox checked={r.include} onCheckedChange={(v) => setRows((l) => l.map((x, k) => (k === i ? { ...x, include: v === true } : x)))} aria-label={`Importer ${r.description}`} />
               <span className="num w-14 shrink-0 text-sm text-muted">{formatDayShort(r.date)}</span>
-              <Tip text={r.label}><span className="min-w-0 flex-1"><span className="block truncate font-medium">{r.description}</span>{r.duplicate ? <Badge><Copy />Déjà importée</Badge> : r.similar ? <Badge tone="warn"><Copy />Ressemble à « {r.similar} »</Badge> : null}<span className="sm:hidden"><Picker {...{ r, c }} onChange={(v) => setCategory(i, v)} /></span></span></Tip>
-              <div className="hidden w-52 shrink-0 sm:block"><Picker {...{ r, c }} onChange={(v) => setCategory(i, v)} /></div>
+              <Tip text={r.label}><span className="min-w-0 flex-1"><span className="block truncate font-medium">{r.description}</span>{r.duplicate ? <Badge><Copy />Déjà importée</Badge> : r.similar ? <Badge tone="warn"><Copy />Ressemble à « {r.similar} »</Badge> : null}<span className="sm:hidden"><Picker {...{ r, c }} onChange={(v, back) => setCategory(i, v, back)} /></span></span></Tip>
+              <div className="hidden w-52 shrink-0 sm:block"><Picker {...{ r, c }} onChange={(v, back) => setCategory(i, v, back)} /></div>
               <Money value={r.amount} sign currency={currency} className={cn("w-24 shrink-0 text-right font-semibold", r.amount > 0 && "text-good")} />
             </li>); })}
           {!shown.length && <li className="flex items-center justify-center gap-2 px-3 py-10 text-muted"><Check className="size-5 text-good" />{view === "unsorted" ? "Tout est classé." : "Rien ici."}</li>}
@@ -243,8 +247,8 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
   );
 }
 
-const Picker = ({ r, c, onChange }: { r: Row; c: { icon: string; color: string } | undefined; onChange: (v: string) => void }) => (
-  <CategoryPicker compact kind={kindOf(r)} value={r.category} onChange={onChange} trigger={
+const Picker = ({ r, c, onChange }: { r: Row; c: { icon: string; color: string } | undefined; onChange: (v: string, refund: boolean) => void }) => (
+  <CategoryPicker compact kind={kindOf(r)} refund={kindOf(r) === "income" ? !!r.refund : undefined} value={r.category} onChange={onChange} trigger={
     <button type="button" aria-label={`Catégorie de ${r.description} : ${r.category}`} className={cn("flex max-w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm hover:bg-sunken", r.category === "Autre" && "bg-warn-soft font-medium text-warn")}>
-      <IconTile size="sm" icon={c?.icon ?? "tag"} color={c?.color ?? "gray"} className="hidden sm:grid" /><span className="truncate">{r.category === "Autre" ? "À classer" : r.category}</span></button>} />
+      <IconTile size="sm" icon={c?.icon ?? "tag"} color={c?.color ?? "gray"} className="hidden sm:grid" /><span className="truncate">{r.category === "Autre" ? "À classer" : r.category}</span>{r.refund && <Undo2 className="size-3.5 shrink-0 text-muted" aria-label="Remboursement" />}</button>} />
 );

@@ -5,7 +5,7 @@ import { FALLBACK_CATEGORY, SAVINGS_CATEGORY } from "@/lib/categories";
 import { checkExpenses, historyStart } from "@/lib/checks";
 import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthStart, today, toDate, toDay, type Day, type Month } from "@/lib/dates";
 import { round2, sum } from "@/lib/money";
-import { byCategory, cumulative, monthlySeries, previousPeriod, topMerchants, totals, type ReportTx } from "@/lib/report";
+import { asSpending, byCategory, categoryKind, coveredMonths, cumulative, monthlySeries, previousPeriod, topMerchants, totals, type ReportTx } from "@/lib/report";
 import { getRates } from "@/lib/server/market";
 import { prisma } from "@/lib/prisma";
 
@@ -14,16 +14,20 @@ type TxRow = Prisma.TransactionGetPayload<{ include: typeof TX_INCLUDE }>;
 
 export const serializeTx = (t: TxRow) => ({
   id: t.id, accountId: t.accountId, toAccountId: t.toAccountId, type: t.type as "income" | "expense" | "transfer", amount: t.amount,
-  description: t.description, rawLabel: t.rawLabel, category: t.category, date: toDay(t.date), notes: t.notes, importBatchId: t.importBatchId, account: t.account,
+  description: t.description, rawLabel: t.rawLabel, category: t.category, date: toDay(t.date), notes: t.notes, refund: t.refund, importBatchId: t.importBatchId, account: t.account,
 });
 export type TxDto = ReturnType<typeof serializeTx>;
+
+/** Opérations d'une sorte de catégorie : un remboursement compte avec les dépenses. */
+export const ofKind = (kind: string): Prisma.TransactionWhereInput => (kind === "expense" ? { OR: [{ type: "expense" }, { type: "income", refund: true }] } : { type: kind, refund: false });
 
 export async function listCategories() {
   const [categories, counts] = await Promise.all([
     prisma.category.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
-    prisma.transaction.groupBy({ by: ["category", "type"], _count: true }),
+    prisma.transaction.groupBy({ by: ["category", "type", "refund"], _count: true }),
   ]);
-  const n = new Map(counts.map((c) => [`${c.type}:${c.category}`, c._count]));
+  const n = new Map<string, number>();
+  for (const c of counts) { const k = `${categoryKind(c)}:${c.category}`; n.set(k, (n.get(k) ?? 0) + c._count); }
   return categories.map((c) => ({ id: c.id, name: c.name, kind: c.kind as "expense" | "income", icon: c.icon, color: c.color, isNeutral: c.isNeutral, rollover: c.rollover, isArchived: c.isArchived, slug: c.slug, count: n.get(`${c.kind}:${c.name}`) ?? 0 }));
 }
 export type CategoryDto = Awaited<ReturnType<typeof listCategories>>[number];
@@ -39,15 +43,15 @@ export async function euroConverter() {
   return (amount: number, currency: string) => (currency === "EUR" ? amount : round2(amount * (rates[currency] ?? 1)));
 }
 
-/** Opérations d'une période, en euros. */
+/** Opérations d'une période, en euros. Un remboursement y est une dépense négative. */
 export async function loadTx(from: Day, to: Day, accountId?: string): Promise<ReportTx[]> {
   const euros = await euroConverter();
   const rows = await prisma.transaction.findMany({
     where: { date: { gte: toDate(from), lte: toDate(to) }, ...(accountId && { accountId }) },
-    select: { id: true, date: true, type: true, amount: true, category: true, description: true, accountId: true, account: { select: { currency: true } } },
+    select: { id: true, date: true, type: true, refund: true, amount: true, category: true, description: true, accountId: true, account: { select: { currency: true } } },
     orderBy: { date: "asc" },
   });
-  return rows.map(({ account, ...r }) => ({ ...r, amount: euros(r.amount, account.currency), date: toDay(r.date) }));
+  return rows.map(({ account, ...r }) => asSpending({ ...r, amount: euros(r.amount, account.currency), date: toDay(r.date) }));
 }
 
 // ─── Budget du mois ──────────────────────────────────────────────────────────
@@ -68,8 +72,9 @@ export async function getBudget(month: Month) {
     spent.set(t.category, m);
   }
   // Mois passés réellement renseignés, pour ne pas diluer les moyennes.
+  const covered = coveredMonths(txs);
   const firstMonth = txs.length ? monthOf(txs[0].date) : month;
-  const past = monthRange(firstMonth > addMonths(month, -6) ? firstMonth : addMonths(month, -6), addMonths(month, -1));
+  const past = monthRange(firstMonth > addMonths(month, -6) ? firstMonth : addMonths(month, -6), addMonths(month, -1)).filter((m) => covered.has(m));
 
   const items = categories.map((c) => {
     const history = spent.get(c.name) ?? {};
@@ -86,7 +91,7 @@ export async function getBudget(month: Month) {
       budget, carry, available, spent: used, left: round2(available - used), upcoming, state: budget > 0 || carry !== 0 ? budgetState(used, available) : "none" as const,
       average: values.length ? round2(sum(values) / values.length) : 0, suggestion: suggestBudget(values),
     };
-  }).filter((c) => !c.isArchived || c.spent > 0 || c.budget > 0);
+  }).filter((c) => !c.isArchived || c.spent !== 0 || c.budget > 0);
 
   const thisMonth = txs.filter((t) => monthOf(t.date) === month);
   const t = totals(thisMonth, isNeutral);
@@ -148,7 +153,7 @@ export async function getReport(from: Day, to: Day, accountId?: string) {
     incomes: byCategory(txs, "income", isNeutral),
     merchants: topMerchants(txs, isNeutral, 20),
     checks: checks.list.filter((c) => !dismissed.includes(c.id)), subscriptions: checks.subscriptions, pastMonths: checks.months,
-    biggest: txs.filter((t) => t.type === "expense" && !isNeutral(t.category, t.type)).sort((a, b) => b.amount - a.amount).slice(0, 6),
+    biggest: txs.filter((t) => t.type === "expense" && t.amount > 0 && !isNeutral(t.category, t.type)).sort((a, b) => b.amount - a.amount).slice(0, 6),
     uncategorized: txs.filter((t) => t.category === FALLBACK_CATEGORY && t.type !== "transfer").length,
     months: months.length > 1 ? monthlySeries(txs, months[0], months[months.length - 1], isNeutral) : [],
     curve: cumulative(txs, from, to, isNeutral), previousCurve: old.length ? cumulative(old, before.from, before.to, isNeutral) : [],
@@ -163,7 +168,8 @@ export async function averageMonthly() {
   const txs = await loadTx(monthStart(addMonths(month, -6)), today());
   if (!txs.length) return { income: 0, expense: 0, net: 0, months: 0 };
   const first = monthOf(txs[0].date);
-  const full = monthRange(first, addMonths(month, -1));
+  const covered = coveredMonths(txs);
+  const full = monthRange(first, addMonths(month, -1)).filter((m) => covered.has(m));
   const range = full.length ? full : [month];
   const all = range.map((m) => totals(txs.filter((t) => monthOf(t.date) === m), isNeutral));
   const avg = (k: "income" | "expense" | "net") => round2(sum(all.map((a) => a[k])) / all.length);

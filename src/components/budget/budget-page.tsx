@@ -36,7 +36,7 @@ export function BudgetPage() {
   const withBudget = data?.items.filter((c) => (c.budget > 0 || c.carry !== 0) && !c.isNeutral) ?? [];
   const without = data?.items.filter((c) => c.budget === 0 && c.carry === 0 && !c.isNeutral) ?? [];
   const aside = data?.items.filter((c) => c.isNeutral && (c.budget > 0 || (c.slug === "Épargne" && (data.allocated > 0 || data.expense > 0 || data.hasHistory)))) ?? [];
-  const used = without.filter((c) => c.spent > 0).sort((a, b) => b.spent - a.spent);
+  const used = without.filter((c) => c.spent !== 0).sort((a, b) => b.spent - a.spent);
   const idle = without.filter((c) => c.spent === 0);
 
   return (
@@ -72,7 +72,7 @@ function Summary({ budget: b }: { budget: BudgetDto }) {
   const pace = b.available > 0 ? b.spent / b.available - b.progress : 0;
   const facts = [
     { label: "Prévu", value: b.available }, { label: "Dépensé", value: b.spent },
-    ...(b.unbudgeted > 0 ? [{ label: "Hors budget", value: b.unbudgeted }] : []),
+    ...(b.unbudgeted !== 0 ? [{ label: "Hors budget", value: b.unbudgeted }] : []),
     ...(income > 0 ? [{ label: income - b.allocated >= 0 ? "Revenu non réparti" : "Réparti en trop", value: Math.abs(income - b.allocated) }] : []),
   ];
   return (

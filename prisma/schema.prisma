@@ -17,13 +17,13 @@ datasource db {
 model Account {
   id                    String                 @id @default(cuid())
   name                  String
-  type                  String                 // "checking" | "savings" | "credit" | "cash"
+  type                  String // "checking" | "savings" | "credit" | "cash"
   balance               Float                  @default(0)
   currency              String                 @default("EUR")
   color                 String                 @default("#6366f1")
   icon                  String                 @default("wallet")
   institution           String?
-  interestRate          Float?                 // livrets : taux annuel en %
+  interestRate          Float? // livrets : taux annuel en %
   isArchived            Boolean                @default(false)
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
@@ -37,14 +37,15 @@ model Transaction {
   id            String       @id @default(cuid())
   accountId     String
   account       Account      @relation("TransactionFrom", fields: [accountId], references: [id], onDelete: Cascade)
-  toAccountId   String?      // type="transfer" : compte de destination
-  type          String       // "income" | "expense" | "transfer"
-  amount        Float        // toujours positif, le signe vient de `type`
+  toAccountId   String? // type="transfer" : compte de destination
+  type          String // "income" | "expense" | "transfer"
+  amount        Float // toujours positif, le signe vient de `type`
   description   String
-  rawLabel      String?      // libellé d'origine du relevé
-  category      String       // nom de la catégorie (Category.name)
-  date          DateTime     // jour calendaire, stocké à minuit UTC
+  rawLabel      String? // libellé d'origine du relevé
+  category      String // nom de la catégorie (Category.name)
+  date          DateTime // jour calendaire, stocké à minuit UTC
   notes         String?
+  refund        Boolean      @default(false) // revenu qui vient en déduction de la catégorie de dépense `category`
   importBatchId String?
   importBatch   ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
   createdAt     DateTime     @default(now())
@@ -58,14 +59,14 @@ model Transaction {
 model Category {
   id         String   @id @default(cuid())
   name       String
-  kind       String   // "expense" | "income"
+  kind       String // "expense" | "income"
   icon       String   @default("tag")
   color      String   @default("blue") // clé de la palette
-  isNeutral  Boolean  @default(false)  // virements internes, épargne : hors dépenses
-  rollover   Boolean  @default(false)  // le reste du mois passe au mois suivant
+  isNeutral  Boolean  @default(false) // virements internes, épargne : hors dépenses
+  rollover   Boolean  @default(false) // le reste du mois passe au mois suivant
   sortOrder  Int      @default(0)
   isArchived Boolean  @default(false)
-  slug       String?  // nom d'origine d'une catégorie par défaut, conservé si on la renomme
+  slug       String? // nom d'origine d'une catégorie par défaut, conservé si on la renomme
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   budgets    Budget[]
@@ -78,7 +79,7 @@ model Budget {
   id         String   @id @default(cuid())
   categoryId String
   category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  month      String   // "AAAA-MM", ou "0000-01" : montant d'avant le premier mois
+  month      String // "AAAA-MM", ou "0000-01" : montant d'avant le premier mois
   amount     Float
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -89,8 +90,8 @@ model Budget {
 // Règles apprises : « ce commerçant va toujours dans cette catégorie ».
 model CategoryRule {
   id        String   @id @default(cuid())
-  pattern   String   // clé normalisée du commerçant
-  kind      String   // "expense" | "income"
+  pattern   String // clé normalisée du commerçant
+  kind      String // "expense" | "income"
   category  String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -99,17 +100,17 @@ model CategoryRule {
 }
 
 model ImportBatch {
-  id           String        @id @default(cuid())
-  accountId    String
-  account      Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  fileName     String
-  periodStart  DateTime
-  periodEnd    DateTime
-  count        Int
+  id            String        @id @default(cuid())
+  accountId     String
+  account       Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  fileName      String
+  periodStart   DateTime
+  periodEnd     DateTime
+  count         Int
   balanceDelta  Float         @default(0) // effet appliqué au solde, pour pouvoir annuler
-  importedTotal Float?        // somme des opérations au moment de l'import
-  createdAt    DateTime      @default(now())
-  transactions Transaction[]
+  importedTotal Float? // somme des opérations au moment de l'import
+  createdAt     DateTime      @default(now())
+  transactions  Transaction[]
 }
 
 // Ancienne table des budgets (v0). Lue une fois au premier lancement de la v1,
@@ -128,11 +129,11 @@ model RecurringTransaction {
   id          String    @id @default(cuid())
   accountId   String
   account     Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  type        String    // "income" | "expense"
+  type        String // "income" | "expense"
   amount      Float
   description String
   category    String?
-  frequency   String    // "daily" | "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly"
+  frequency   String // "daily" | "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly"
   startDate   DateTime
   nextDue     DateTime
   lastApplied DateTime?
@@ -162,7 +163,7 @@ model SavingsGoal {
 model Portfolio {
   id           String                  @id @default(cuid())
   name         String
-  type         String                  // "PEA" | "CTO" | "CRYPTO" | "EPARGNE" | "ASSURANCE_VIE" | "PER" | "OTHER"
+  type         String // "PEA" | "CTO" | "CRYPTO" | "EPARGNE" | "ASSURANCE_VIE" | "PER" | "OTHER"
   description  String?
   currency     String                  @default("EUR")
   color        String                  @default("#10b981")
@@ -195,14 +196,14 @@ model Holding {
   id           String       @id @default(cuid())
   portfolioId  String
   portfolio    Portfolio    @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  symbol       String       // "AI.PA", "BTC-EUR", ou libre si cours manuel
+  symbol       String // "AI.PA", "BTC-EUR", ou libre si cours manuel
   name         String
   quantity     Float
   averagePrice Float
   currency     String       @default("EUR")
-  assetType    String       // "stock" | "etf" | "crypto" | "bond" | "other"
-  manualPrice  Float?       // actif non coté : cours saisi à la main
-  lastPrice    Float?       // dernier cours connu, si le marché est injoignable
+  assetType    String // "stock" | "etf" | "crypto" | "bond" | "other"
+  manualPrice  Float? // actif non coté : cours saisi à la main
+  lastPrice    Float? // dernier cours connu, si le marché est injoignable
   lastCurrency String?
   lastPriceAt  DateTime?
   createdAt    DateTime     @default(now())
@@ -218,14 +219,14 @@ model InvestmentTransaction {
   portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
   symbol      String
   name        String
-  type        String    // "buy" | "sell" | "dividend" | "coupon"
+  type        String // "buy" | "sell" | "dividend" | "coupon"
   quantity    Float
   price       Float
   fees        Float     @default(0)
   currency    String    @default("EUR")
-  realized    Float?    // vente : plus-value réalisée, frais déduits
-  cashDelta   Float?    // effet sur les espèces du portefeuille, pour pouvoir annuler
-  assetType   String?   // nature et prix manuel du titre, pour recréer une position vendue
+  realized    Float? // vente : plus-value réalisée, frais déduits
+  cashDelta   Float? // effet sur les espèces du portefeuille, pour pouvoir annuler
+  assetType   String? // nature et prix manuel du titre, pour recréer une position vendue
   manualPrice Float?
   date        DateTime
   notes       String?
@@ -239,7 +240,7 @@ model PriceAlert {
   holding     Holding   @relation(fields: [holdingId], references: [id], onDelete: Cascade)
   symbol      String
   targetPrice Float
-  direction   String    // "above" | "below"
+  direction   String // "above" | "below"
   triggered   Boolean   @default(false)
   triggeredAt DateTime?
   createdAt   DateTime  @default(now())
@@ -253,9 +254,9 @@ model Loan {
   lender         String       @default("")
   type           String       @default("immobilier") // "immobilier" | "consommation" | "auto" | "etudiant" | "autre"
   initialAmount  Float
-  interestRate   Float        // taux annuel hors assurance, en %
+  interestRate   Float // taux annuel hors assurance, en %
   insurance      Float        @default(0) // assurance mensuelle, en €
-  startDate      DateTime     // première échéance
+  startDate      DateTime // première échéance
   durationMonths Int
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt

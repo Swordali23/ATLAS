@@ -1,7 +1,7 @@
 "use client";
 
 import { Command } from "cmdk";
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { Check, ChevronDown, Plus, Undo2 } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { errorMessage, save, useApi } from "@/lib/client";
@@ -21,14 +21,22 @@ export const useCategories = () => {
   }, [data]);
 };
 
-/** Liste de catégories avec recherche ; taper un nom inconnu propose de le créer. */
-export function CategoryPicker({ kind, value, onChange, trigger, className, compact }: { kind: "expense" | "income"; value: string; onChange: (name: string) => void; trigger?: React.ReactNode; className?: string; compact?: boolean }) {
+/**
+ * Liste de catégories avec recherche ; taper un nom inconnu propose de le créer.
+ * `refund` présent : une rentrée d'argent peut aussi venir en déduction d'une catégorie de dépense.
+ */
+export function CategoryPicker({ kind, value, onChange, trigger, className, compact, refund }: { refund?: boolean; kind: "expense" | "income"; value: string; onChange: (name: string, refund: boolean) => void; trigger?: React.ReactNode; className?: string; compact?: boolean }) {
   const [open, setOpen] = React.useState(false);
   const [q, setQ] = React.useState("");
   const { of, all, find } = useCategories();
-  const current = find(value, kind);
-  const exact = all.some((c) => c.kind === kind && c.name.toLowerCase() === q.trim().toLowerCase());
-  const pick = (name: string) => { setOpen(false); setQ(""); if (name !== value) onChange(name); };
+  const current = find(value, refund ? "expense" : kind);
+  const refundable = kind === "income" && refund !== undefined ? of("expense").filter((c) => !c.isNeutral) : [];
+  const exact = [...all.filter((c) => c.kind === kind), ...refundable].some((c) => c.name.toLowerCase() === q.trim().toLowerCase());
+  const pick = (name: string, back = false) => { setOpen(false); setQ(""); if (name !== value || back !== !!refund) onChange(name, back); };
+  const line = (c: CategoryDto, back = false) => (
+    <Command.Item key={c.id} value={back ? `rembourse ${c.name}` : c.name} onSelect={() => pick(c.name, back)} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 data-[selected=true]:bg-sunken">
+      <IconTile icon={c.icon} color={c.color} size="sm" /><span className="flex-1 truncate">{c.name}</span>{c.name === value && back === !!refund && <Check className="size-4 text-primary" />}
+    </Command.Item>);
   const create = async () => {
     try {
       const c = await save<CategoryDto>("POST", "/api/categories", { name: q.trim(), kind, color: COLORS[all.length % 15] });
@@ -42,18 +50,15 @@ export function CategoryPicker({ kind, value, onChange, trigger, className, comp
         ? "flex max-w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm hover:bg-sunken"
         : "flex h-10 w-full items-center gap-2 rounded-lg border border-line-strong/60 bg-surface pl-2 pr-3 text-left hover:border-line-strong", !current && "pl-3", className)}>
         {current && <IconTile icon={current.icon} color={current.color} size="sm" />}
-        <span className={cn("truncate", !value && "text-muted")}>{value || "Choisir une catégorie"}</span>
+        <span className={cn("truncate", !value && "text-muted")}>{value || "Choisir une catégorie"}</span>{refund && <Undo2 className="size-3.5 shrink-0 text-muted" aria-label="Remboursement" />}
         <ChevronDown className="ml-auto size-4 shrink-0 text-muted" />
       </button>
     )}>
       <Command filter={(v, s) => (normalize(v).includes(normalize(s)) ? 1 : 0)}>
         <div className="border-b border-line p-2"><Command.Input value={q} onValueChange={setQ} placeholder="Chercher ou créer…" aria-label="Chercher ou créer une catégorie" className="h-9 w-full rounded-lg bg-sunken px-3 outline-none placeholder:text-muted" /></div>
         <Command.List className="max-h-72 overflow-y-auto p-1">
-          {of(kind).map((c) => (
-            <Command.Item key={c.id} value={c.name} onSelect={() => pick(c.name)} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 data-[selected=true]:bg-sunken">
-              <IconTile icon={c.icon} color={c.color} size="sm" /><span className="flex-1 truncate">{c.name}</span>{c.name === value && <Check className="size-4 text-primary" />}
-            </Command.Item>
-          ))}
+          {of(kind).map((c) => line(c))}
+          {refundable.length > 0 && <Command.Group heading="Rembourse une dépense" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-sm [&_[cmdk-group-heading]]:text-muted">{refundable.map((c) => line(c, true))}</Command.Group>}
           {q.trim().length > 1 && !exact && <Command.Item forceMount value={`créer ${q}`} onSelect={create} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-primary data-[selected=true]:bg-primary-soft"><Plus className="size-4" />Créer « {q.trim()} »</Command.Item>}
         </Command.List>
       </Command>

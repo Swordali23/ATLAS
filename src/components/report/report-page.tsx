@@ -94,9 +94,9 @@ function Content({ r, budget, account }: { r: ReportDto; budget?: number; accoun
   const [all, setAll] = React.useState(false);
   const t = r.totals, p = r.previous;
   const link = (c: string, type: string) => `/transactions?${new URLSearchParams({ categorie: c, type, du: r.from, au: r.to, ...(account && { compte: account }) })}`;
-  const max = r.expenses[0]?.total ?? 1;
+  const max = Math.max(1, r.expenses[0]?.total ?? 0);
   const shown = all ? r.expenses : r.expenses.slice(0, 10);
-  const top = r.expenses[0];
+  const top = r.expenses.find((c) => c.total > 0);
   return (
     <>
       <Card className="p-5 sm:p-7">
@@ -119,7 +119,7 @@ function Content({ r, budget, account }: { r: ReportDto; budget?: number; accoun
             <li key={c.name}><Link href={link(c.name, "expense")} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-sunken/60"><IconTile icon={k?.icon ?? "tag"} color={k?.color ?? "gray"} />
               <span className="min-w-0 flex-1"><span className="flex items-baseline justify-between gap-3"><span className="truncate font-medium">{c.name}</span><Money value={c.total} className="font-semibold" /></span>
                 <Meter className="my-1.5 h-2" label={`${c.name}, ${formatPercent(c.share, { digits: 0 })} des dépenses`} value={c.total} max={max} color={`var(--c-${k?.color ?? "gray"})`} />
-                <span className="flex justify-between gap-3 text-sm text-muted"><span>{formatShare(c.share)}, {plural(c.count, "opération")}</span>{p.hasData && (c.previous ? <Delta now={c.total} before={c.previous} upIsBad /> : !p.partial && <Badge>Nouveau</Badge>)}</span></span></Link></li>); })}</ul>
+                <span className="flex justify-between gap-3 text-sm text-muted"><span>{c.total <= 0 ? "Remboursé" : formatShare(c.share)}, {plural(c.count, "opération")}</span>{p.hasData && (c.previous ? <Delta now={c.total} before={c.previous} upIsBad /> : !p.partial && <Badge>Nouveau</Badge>)}</span></span></Link></li>); })}</ul>
           {r.expenses.length > 10 && <div className="px-5 pb-4"><Button variant="ghost" size="sm" onClick={() => setAll(!all)}>{all ? "Voir moins" : `Voir les ${r.expenses.length} catégories`}</Button></div>}
           {!r.expenses.length && <p className="px-5 pb-6 text-muted">Aucune dépense sur cette période.</p>}
         </Card>

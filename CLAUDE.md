@@ -39,6 +39,7 @@ Le dépôt contient **uniquement du code**.
 - Montants en `Float`, arrondis avec `round2` et `sum`. Dans une opération, `amount` est positif et `type` donne le sens.
 - Une opération désigne sa catégorie par son nom. Renommer une catégorie met à jour les opérations, les règles et les échéances.
 - Une catégorie `isNeutral` (Épargne, Virement interne) n'est ni une dépense ni un revenu.
+- Un remboursement (`refund`) est un revenu pour le compte, une dépense en moins pour le bilan et le budget : passer par `loadTx` ou `asSpending`, et `ofKind` pour filtrer.
 - Le code reconnaît une catégorie par défaut à son `slug`, jamais à son nom, qui peut changer (sauf « Autre », figée).
 - Une ligne de budget vaut à partir de son mois, jusqu'à la suivante.
 - Bilans et budgets sont en euros : un compte en devise passe par `euroConverter()`.

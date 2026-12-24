@@ -1,7 +1,7 @@
 import { regionOf } from "@/lib/analysis";
 import { fillAmounts, type Check, type Subscription } from "@/lib/checks";
 import { formatDay, formatPeriod, type Day } from "@/lib/dates";
-import { formatMoneyRound, formatPercent, formatPrice, formatQuantity } from "@/lib/money";
+import { formatMoneyRound, formatPercent, formatPrice, formatQuantity, sum } from "@/lib/money";
 
 interface Line { symbol: string; name: string; assetType: string; quantity: number; averagePrice: number; currency: string; price: number; priceCurrency: string; source: string; value: number; gain: number; gainPercent: number }
 interface Operation { date: Day; type: string; symbol: string; name: string; quantity: number; price: number; currency: string }
@@ -84,8 +84,9 @@ export interface ExpenseSummaryInput {
 /** Dépenses d'une période, à coller dans Claude. Ni solde, ni nom de compte, ni note. */
 export function expensesSummary(r: ExpenseSummaryInput, { amounts }: { amounts: boolean }): string {
   const t = r.totals, p = r.previous;
-  const share = (v: number) => (t.expense > 0 ? formatPercent(v / t.expense) : "0 %");
-  const change = (now: number, before: number) => (before > 0 ? formatPercent(now / before - 1, { sign: true, digits: 0 }) : "nouveau");
+  const spent = Math.max(t.expense, sum(r.expenses.map((c) => Math.max(0, c.total)))); // sans les catégories remboursées
+  const share = (v: number) => (v <= 0 ? "remboursé" : spent > 0 ? formatPercent(v / spent) : "0 %");
+  const change = (now: number, before: number) => (now <= 0 ? "remboursé" : before > 0 ? formatPercent(now / before - 1, { sign: true, digits: 0 }) : "nouveau");
   const period = formatPeriod(r.from, r.to);
   const out = [
     `Voici mes dépenses, préparées par Atlas (période : ${period.charAt(0).toLowerCase()}${period.slice(1)}). Aide-moi à voir où je peux économiser, quelles dépenses semblent inutiles et ce qui paraît anormal. Classe tes idées de la plus rentable à la moins rentable, appuie-toi sur ces chiffres sans en inventer, et pose-moi des questions si tu as besoin de mieux comprendre.`,

@@ -4,8 +4,8 @@ import { addMonths, currentMonth, isValidDay, monthOf, toDate, toDay } from "@/l
 import { parseAmount, round2 } from "@/lib/money";
 import { ApiError, f, route } from "@/lib/server/api";
 import { checkEntry, moveBalances } from "@/lib/server/ledger";
-import { euroConverter, neutralLookup, serializeTx, TX_INCLUDE } from "@/lib/server/queries";
-import { totals, trend } from "@/lib/report";
+import { euroConverter, neutralLookup, ofKind, serializeTx, TX_INCLUDE } from "@/lib/server/queries";
+import { asSpending, coveredMonths, totals, trend } from "@/lib/report";
 import { normalize } from "@/lib/text";
 import { prisma } from "@/lib/prisma";
 
@@ -18,7 +18,7 @@ export const GET = route(async ({ query }) => {
   const where: Prisma.TransactionWhereInput = {
     ...(!focus && (from || to) ? { date: { ...(from && { gte: toDate(from) }), ...(to && { lte: toDate(to) }) } } : {}),
     ...(get("category") && { category: get("category") }),
-    ...(get("type") && { type: get("type") }),
+    AND: get("type") ? [ofKind(get("type")!)] : [],
     ...(get("batch") && { importBatchId: get("batch") }),
     ...(get("account") && { OR: [{ accountId: get("account") }, { toAccountId: get("account") }] }),
   };
@@ -39,23 +39,23 @@ export const GET = route(async ({ query }) => {
     // Les douze derniers mois ne bougent pas quand on en choisit un ; plus loin, la fenêtre suit.
     const now = currentMonth(), end = to && monthOf(to) < addMonths(now, -11) ? addMonths(monthOf(to), 6) : now;
     const days = await prisma.transaction.findMany({ where: get("account") ? { accountId: get("account") } : {}, distinct: ["date"], select: { date: true } });
-    evolution = trend(all.map((t) => ({ date: toDay(t.date), type: t.type, amount: euros(t.amount, t.account.currency) })), end, now, get("type"), new Set(days.map((d) => monthOf(toDay(d.date)))));
+    evolution = trend(all.map((t) => asSpending({ date: toDay(t.date), type: t.type, refund: t.refund, amount: euros(t.amount, t.account.currency) })), end, now, get("type"), coveredMonths(days.map((d) => ({ date: toDay(d.date) }))));
   }
   if (focus && (from || to)) all = all.filter((t) => { const d = toDay(t.date); return (!from || d >= from) && (!to || d <= to); });
   const page = Math.max(0, Number(get("page")) || 0);
   const size = Math.min(2000, Math.max(1, Number(get("size")) || 100));
   const list = all.map(serializeTx);
-  return { trend: evolution, items: list.slice(page * size, (page + 1) * size), total: list.length, totals: totals(list.map((t) => ({ ...t, amount: euros(t.amount, t.account.currency) })), await neutralLookup()), hasMore: (page + 1) * size < list.length };
+  return { trend: evolution, items: list.slice(page * size, (page + 1) * size), total: list.length, totals: totals(list.map((t) => asSpending({ ...t, amount: euros(t.amount, t.account.currency) })), await neutralLookup()), hasMore: (page + 1) * size < list.length };
 });
 
 const schema = z.object({
   accountId: f.id, toAccountId: f.id.nullish(), type: z.enum(["income", "expense", "transfer"]), amount: f.amount,
-  description: f.text, category: f.text, date: f.day, notes: f.longText.nullish(),
+  description: f.text, category: f.text, date: f.day, notes: f.longText.nullish(), refund: z.boolean().default(false),
 });
 
 export const POST = route(async ({ body }) => {
   const input = await body(schema);
-  const data = { ...input, amount: round2(input.amount), toAccountId: input.type === "transfer" ? input.toAccountId : null, notes: input.notes || null, date: toDate(input.date) };
+  const data = { ...input, refund: input.type === "income" && input.refund, amount: round2(input.amount), toAccountId: input.type === "transfer" ? input.toAccountId : null, notes: input.notes || null, date: toDate(input.date) };
   const created = await prisma.$transaction(async (tx) => {
     await checkEntry(tx, data);
     await moveBalances(tx, [data]);
@@ -68,8 +68,8 @@ const ids = z.array(f.id).min(1).max(5000);
 
 /** Reclasse plusieurs opérations d'un coup. */
 export const PATCH = route(async ({ body }) => {
-  const { ids: list, category, kind } = await body(z.object({ ids, category: f.text, kind: z.enum(["expense", "income"]) }));
-  const r = await prisma.transaction.updateMany({ where: { id: { in: list }, type: kind }, data: { category } });
+  const { ids: list, category, kind, refund } = await body(z.object({ ids, category: f.text, kind: z.enum(["expense", "income"]), refund: z.boolean().default(false) }));
+  const r = await prisma.transaction.updateMany({ where: { id: { in: list }, type: kind }, data: { category, refund: kind === "income" && refund } });
   return { updated: r.count };
 });
 
