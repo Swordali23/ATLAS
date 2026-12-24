@@ -35,7 +35,12 @@ export function HomePage() {
   const names = React.useMemo(() => new Map(accounts?.map((a) => [a.id, a.name])), [accounts]);
   if (error && !net) return <Page title="Accueil"><Card><ErrorState error={error} retry={() => mutate()} /></Card></Page>;
   if (listError && !recent) return <Page title="Accueil"><Card><ErrorState error={listError} retry={() => retryList()} /></Card></Page>;
-  if (!net || !recent) return <Page title="Accueil"><Skeleton className="h-96 rounded-2xl" /><div className="grid gap-5 lg:grid-cols-2"><Skeleton className="h-64 rounded-2xl" /><Skeleton className="h-64 rounded-2xl" /></div></Page>;
+  if (!net || !recent) return (
+    <Page title="Accueil">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]"><Skeleton className="h-[32rem] rounded-2xl sm:h-[29rem]" /><div className="flex flex-col gap-5"><Skeleton className="h-48 rounded-2xl" /><Skeleton className="h-40 flex-1 rounded-2xl" /></div></div>
+      <div className="grid gap-5 lg:grid-cols-[3fr_2fr]"><Skeleton className="h-96 rounded-2xl" /><Skeleton className="h-96 rounded-2xl" /></div>
+    </Page>
+  );
   if (net.empty && !recent.total) return <Welcome />;
   return (
     <Page title="Accueil">
@@ -86,11 +91,13 @@ function MonthCard({ budget: b }: { budget: BudgetDto | undefined }) {
 }
 
 function Todo({ budget, recent, net }: { budget: BudgetDto | undefined; recent: Recent; net: NetWorthDto }) {
-  const { data: badges } = useApi<{ alerts: number; unsorted: number }>("/api/badges");
-  const { data: imports } = useApi<{ periodEnd: string }[]>("/api/imports");
+  const { data: badges, error: e1 } = useApi<{ alerts: number; unsorted: number }>("/api/badges");
+  const { data: imports, error: e2 } = useApi<{ periodEnd: string }[]>("/api/imports");
   const forecasts = useForecasts();
   const month = currentMonth();
-  const { data: report } = useApi<ReportDto>(`/api/report?from=${monthStart(month)}&to=${monthEnd(month)}`);
+  const { data: report, error: e3 } = useApi<ReportDto>(`/api/report?from=${monthStart(month)}&to=${monthEnd(month)}`);
+  // Tout arrive ensemble : pas de « Tout est à jour » affiché trop tôt, ni de liste qui s’allonge sous les yeux.
+  const ready = budget && forecasts && (badges || e1) && (imports || e2) && (report || e3);
   const odd = report?.checks.filter((c) => c.group === "verify").length ?? 0;
   const items: { icon: LucideIcon; text: string; href: string; tone?: "warn" }[] = [];
   if (net.missingRates.length) items.push({ icon: CloudOff, text: `Taux de change inconnu pour ${net.missingRates.join(", ")} : ces montants sont comptés un pour un`, href: "/patrimoine" });
@@ -100,13 +107,13 @@ function Todo({ budget, recent, net }: { budget: BudgetDto | undefined; recent: 
   if (over.length) items.push({ icon: CircleAlert, text: over.length > 2 ? `${over.length} budgets dépassés` : over.length === 2 ? `Budgets ${over[0].name} et ${over[1].name} dépassés` : `Budget ${over[0].name} dépassé`, href: "/budget", tone: "warn" });
   if (odd) items.push({ icon: ScanSearch, text: `${plural(odd, "point", "points")} à vérifier dans vos dépenses`, href: "/bilan", tone: "warn" });
   if (badges?.unsorted) items.push({ icon: Tag, text: plural(badges.unsorted, "opération à classer", "opérations à classer"), href: "/transactions?categorie=Autre" });
-  for (const f of forecasts) if (f.low < 0 && f.account.balance >= 0) items.unshift({ icon: CircleAlert, text: `${f.account.name} : ${overdraft(f.lowDate).toLowerCase()}`, href: "/recurrents", tone: "warn" });
+  for (const f of forecasts ?? []) if (f.low < 0 && f.account.balance >= 0) items.unshift({ icon: CircleAlert, text: `${f.account.name} : ${overdraft(f.lowDate).toLowerCase()}`, href: "/recurrents", tone: "warn" });
   const last = imports?.length ? imports.map((i) => i.periodEnd).sort().at(-1)! : null;
   if (last && daysBetween(last, today()) > 31) items.push({ icon: FileUp, text: `Dernier relevé importé il y a ${daysBetween(last, today())} jours`, href: "/import" });
   if (!recent.total) items.push({ icon: FileUp, text: "Importer un premier relevé", href: "/import" });
   return (
     <Card className="flex-1 pb-3"><CardHeader title="À regarder" />
-      {items.length ? <ul className="px-2 pt-2">{items.map((i) => <li key={i.text}><Link href={i.href} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-sunken/60"><i.icon className={cn("size-[18px] shrink-0", i.tone === "warn" ? "text-warn" : "text-muted")} /><span className="flex-1">{i.text}</span><ArrowRight className="size-4 text-muted" /></Link></li>)}</ul>
+      {!ready ? <div className="space-y-3 px-5 pb-2 pt-4" aria-busy>{["w-3/4", "w-2/3", "w-4/5"].map((w) => <Skeleton key={w} className={cn("h-7", w)} />)}</div> : items.length ? <ul className="px-2 pt-2">{items.map((i) => <li key={i.text}><Link href={i.href} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-sunken/60"><i.icon className={cn("size-[18px] shrink-0", i.tone === "warn" ? "text-warn" : "text-muted")} /><span className="flex-1">{i.text}</span><ArrowRight className="size-4 text-muted" /></Link></li>)}</ul>
         : <p className="flex items-center gap-2 px-5 py-4 text-muted"><Check className="size-5 text-good" />Tout est à jour.</p>}
     </Card>
   );

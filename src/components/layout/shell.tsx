@@ -17,6 +17,7 @@ import type { TxDto } from "@/lib/server/queries";
 import { cn } from "@/lib/utils";
 import { CommandPalette } from "./command-palette";
 import { Logo } from "./logo";
+import { StoppedNotice } from "./stopped";
 
 interface NavItem { href: string; label: string; icon: LucideIcon }
 export const NAV: { title: string; items: NavItem[] }[] = [
@@ -79,6 +80,7 @@ function Frame({ children }: { children: React.ReactNode }) {
       </div>
       <TransactionDialog open={editor.open} tx={editor.tx} draft={editor.draft} onOpenChange={(open) => setEditor((e) => ({ ...e, open }))} />
       <CommandPalette open={search} onOpenChange={setSearch} />
+      <StoppedNotice />
       <Toaster position="bottom-right" theme={resolvedTheme === "dark" ? "dark" : "light"} mobileOffset={{ bottom: 84 }} toastOptions={{ classNames: { toast: "!rounded-xl !border-line !bg-surface !text-ink !shadow-pop !font-sans", description: "!text-muted", actionButton: "!bg-primary !text-on-primary !rounded-lg", error: "[&_[data-icon]]:!text-bad", success: "[&_[data-icon]]:!text-good" } }} />
     </EditorContext.Provider>
   );

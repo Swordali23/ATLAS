@@ -1,7 +1,6 @@
 "use client";
 
 import { Building2, ChevronRight, HandCoins, Landmark, Link2, Pencil, Plus, TrendingUp, Wallet } from "lucide-react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import * as React from "react";
 import { toast } from "sonner";
@@ -21,9 +20,9 @@ import { PORTFOLIO_LABELS } from "@/lib/portfolios";
 import { plural } from "@/lib/text";
 import type { AccountDto, InvestmentsDto, LoanDto, NetWorthDto, RealEstateDto } from "@/lib/server/wealth";
 import { ACCOUNT_TYPES, AccountDialog } from "./account-dialog";
+import { PdfButton } from "./pdf-button";
 import { ESTATE_TYPES, EstateDialog, LOAN_TYPES, LoanDialog } from "./estate-loan-dialogs";
 
-const PdfButton = dynamic(() => import("./pdf-button").then((m) => m.PdfButton), { ssr: false });
 /** Mêmes couleurs que la courbe : tous les placements sont des nuances de la même couche. */
 const shade = (part: number) => `color-mix(in oklab, var(--stratum-2) ${part}%, var(--surface))`;
 const CLASS_COLOR: Record<string, string> = { "Liquidités": "var(--stratum-1)", "Immobilier": "var(--stratum-3)", "Actions et fonds": "var(--stratum-2)", "Assurance vie": shade(72), "Obligations": shade(58), "Crypto": shade(46), "Autres placements": shade(34) };
@@ -46,7 +45,7 @@ export function WealthPage() {
   const legend = net ? [...STRATA.filter((s) => net.history.some((d) => d[s.key] !== 0)).map((s) => ({ name: s.name, color: s.color })), ...(net.debts ? debtLegend : [])] : [];
 
   return (
-    <Page title="Patrimoine" actions={<>{net && !net.empty && <PdfButton onError={(e) => toast.error(errorMessage(e))} />}{add}</>}>
+    <Page title="Patrimoine" actions={<>{!net?.empty && <PdfButton disabled={!net} onError={(e) => toast.error(errorMessage(e))} />}{add}</>}>
       {error && !ready ? <Card><ErrorState error={error} retry={() => void refresh()} /></Card> : !ready ? <><Skeleton className="h-80 rounded-2xl" /><Skeleton className="h-64 rounded-2xl" /></> : net.empty ? (
         <Card><Empty icon={Landmark} title="Commencez par vos comptes" action={<Button onClick={() => setOpen({ kind: "account", item: null })}><Plus />Ajouter un compte</Button>}>Comptes, livrets, placements, immobilier et crédits : Atlas calcule ce que vous possédez vraiment.</Empty></Card>
       ) : (

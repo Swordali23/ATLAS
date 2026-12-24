@@ -73,7 +73,7 @@ export function SwitchRow({ label, hint, checked, onChange }: { label: string; h
 }
 
 export const Checkbox = ({ className, ...p }: React.ComponentProps<typeof CheckboxPrimitive.Root>) => (
-  <CheckboxPrimitive.Root {...p} className={cn("grid size-5 shrink-0 place-items-center rounded-md border-[1.5px] border-line-strong bg-surface text-on-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary", className)}>
+  <CheckboxPrimitive.Root {...p} className={cn("relative grid size-5 shrink-0 place-items-center rounded-md after:absolute after:-inset-2.5 border-[1.5px] border-line-strong bg-surface text-on-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary", className)}>
     <CheckboxPrimitive.Indicator>{p.checked === "indeterminate" ? <Minus className="size-3.5" strokeWidth={3} /> : <Check className="size-3.5" strokeWidth={3} />}</CheckboxPrimitive.Indicator>
   </CheckboxPrimitive.Root>
 );

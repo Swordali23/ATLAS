@@ -46,7 +46,7 @@ export function InvestmentsPage() {
   const target = current ? live(current) : null;
 
   return (
-    <Page title="Investissements" actions={<><Button variant="ghost" size="icon" aria-label="Actualiser les cours" onClick={() => mutate()}><RefreshCw className={cn(isValidating && "animate-spin")} /></Button>{!!data?.portfolios.length && <Button variant="secondary" aria-label="Copier pour Claude" onClick={() => setCopying(true)}><ClipboardCopy />Copier<span className="-ml-1 hidden sm:inline">pour Claude</span></Button>}<Button onClick={() => setOpen({ kind: "portfolio", portfolio: null })}><Plus />Portefeuille</Button></>}>
+    <Page title="Investissements" actions={<><Button variant="ghost" size="icon" aria-label="Actualiser les cours" onClick={() => mutate()}><RefreshCw className={cn(isValidating && "animate-spin")} /></Button>{(!data || data.portfolios.length > 0) && <Button variant="secondary" disabled={!data} aria-label="Copier pour Claude" onClick={() => setCopying(true)}><ClipboardCopy />Copier<span className="-ml-1 hidden sm:inline">pour Claude</span></Button>}<Button onClick={() => setOpen({ kind: "portfolio", portfolio: null })}><Plus />Portefeuille</Button></>}>
       {error && !data ? <Card><ErrorState error={error} retry={() => mutate()} /></Card> : !data ? <><Skeleton className="h-36 rounded-2xl" /><Skeleton className="h-80 rounded-2xl" /></> : !data.portfolios.length ? (
         <Card><Empty icon={TrendingUp} title="Ajoutez votre premier portefeuille" action={<Button onClick={() => setOpen({ kind: "portfolio", portfolio: null })}><Plus />Ajouter un portefeuille</Button>}>PEA, compte-titres, crypto, assurance vie : vous indiquez vos lignes, Atlas suit les cours et calcule vos gains.</Empty></Card>
       ) : (
@@ -75,7 +75,8 @@ export function InvestmentsPage() {
 /** Valeur des placements mois par mois. Rien à montrer tant qu'il n'y a pas quelques mois. */
 function Evolution() {
   const m = useMoney();
-  const { data: net } = useApi<NetWorthDto>("/api/networth");
+  const { data: net, error } = useApi<NetWorthDto>("/api/networth");
+  if (!net && !error) return <Skeleton className="h-[21rem] rounded-2xl" />;
   const first = net?.history.findIndex((d) => d.investments > 0) ?? -1;
   const data = first < 0 ? [] : net!.history.slice(first);
   if (data.length < 3) return null;

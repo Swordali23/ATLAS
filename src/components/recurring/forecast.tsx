@@ -14,10 +14,11 @@ import type { RecurringData } from "./recurring-page";
 const DAYS = 30;
 export type AccountForecast = Forecast & { account: AccountDto };
 
-/** Comptes courants dont on connaît des échéances et un solde assez récent. */
-export function useForecasts(): AccountForecast[] {
-  const { data: accounts } = useApi<AccountDto[]>("/api/accounts");
-  const { data } = useApi<RecurringData>("/api/recurring");
+/** Comptes courants dont on connaît des échéances et un solde assez récent. `undefined` pendant le chargement. */
+export function useForecasts(): AccountForecast[] | undefined {
+  const { data: accounts, error: e1 } = useApi<AccountDto[]>("/api/accounts");
+  const { data, error: e2 } = useApi<RecurringData>("/api/recurring");
+  if ((!accounts && !e1) || (!data && !e2)) return undefined;
   const now = today();
   return (accounts ?? []).filter((a) => a.type === "checking" && (!a.lastDate || daysBetween(a.lastDate, now) <= 45))
     .map((account) => ({ account, ...forecast(account.balance, (data?.items ?? []).filter((i) => i.accountId === account.id), now, addDays(now, DAYS), account.lastDate && account.lastDate < now ? account.lastDate : now) }))
@@ -40,7 +41,7 @@ function Row({ f, compact }: { f: AccountForecast; compact?: boolean }) {
 /** Solde prévu à un mois. `compact` : en bas d'une carte déjà titrée. */
 export function ForecastList({ compact }: { compact?: boolean }) {
   const list = useForecasts();
-  if (!list.length) return null;
+  if (!list?.length) return null;
   if (compact) return <div className="mt-2 border-t border-line pt-3"><p className="px-5 text-sm text-muted">Solde prévu dans {DAYS} jours, hors dépenses courantes</p><ul>{list.slice(0, 2).map((f) => <Row key={f.account.id} f={f} compact />)}</ul></div>;
   return <Card className="pb-2"><CardHeader title={`Solde prévu dans ${DAYS} jours`} hint="D’après les échéances suivies, sans vos dépenses courantes." /><ul className="divide-y divide-line pt-1">{list.map((f) => <Row key={f.account.id} f={f} />)}</ul></Card>;
 }

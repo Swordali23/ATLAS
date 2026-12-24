@@ -9,7 +9,7 @@ import { Notice } from "./basics";
 import { Button } from "./button";
 
 /** Rend la main à l'élément d'où la fenêtre a été ouverte. */
-function Content(p: React.ComponentProps<typeof D.Content>) {
+export function Content(p: React.ComponentProps<typeof D.Content>) {
   const [opener] = React.useState(() => document.activeElement);
   return <D.Content {...p} onCloseAutoFocus={(e) => { e.preventDefault(); const back = opener?.isConnected && opener !== document.body ? opener : document.getElementById("contenu"); (back as HTMLElement | null)?.focus({ preventScroll: true }); }} />;
 }
