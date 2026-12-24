@@ -1,5 +1,6 @@
 import { isValidDay, type Day } from "@/lib/dates";
 import { parseAmount, round2 } from "@/lib/money";
+import { categorize } from "@/lib/categorize";
 import { normalize } from "@/lib/text";
 import type { Cell } from "./csv";
 
@@ -45,7 +46,7 @@ export interface Statement {
 
 // ─── Reconnaissance des colonnes ─────────────────────────────────────────────
 
-type Role = "date" | "valueDate" | "label" | "details" | "amount" | "debit" | "credit" | "direction" | "fee" | "balance" | "currency" | "status" | "other";
+type Role = "date" | "valueDate" | "label" | "details" | "amount" | "debit" | "credit" | "direction" | "fee" | "balance" | "currency" | "status" | "kind" | "other";
 
 function classify(cell: Cell): { role: Role; weight: number } {
   const h = normalize(String(cell ?? "")).replace(/\b(en )?(eur|euro|euros)\b/g, "").replace(/\s+/g, " ").trim();
@@ -78,6 +79,7 @@ function classify(cell: Cell): { role: Role; weight: number } {
   if (has("libelle", "description")) return { role: "label", weight: 4 };
   if (is("operation", "operations", "nature", "transaction", "payee", "partner name", "beneficiaire", "tiers", "marchand", "commercant", "merchant", "nom", "name", "counterparty", "contrepartie", "emetteur destinataire", "nom de la contrepartie")) return { role: "label", weight: 3 };
   if (has("motif", "communication", "reference", "payment reference", "detail", "details", "informations", "commentaire", "comment", "memo", "verwendungszweck", "buchungstext")) return { role: "details", weight: 1 };
+  if (is("type", "type d operation", "type de transaction", "type operation", "transaction type")) return { role: "kind", weight: 1 };
   return { role: "other", weight: 0 };
 }
 
@@ -95,7 +97,7 @@ function mapHeader(row: Cell[]): Omit<ColumnMapping, "dateOrder" | "invert"> | n
   if (!dates.length || !labels.length || (!amounts.length && !split)) return null;
   return {
     date: dates[0], dateFallback: dates[1] ?? null,
-    label: labels[0], details: labels.slice(1),
+    label: labels[0], details: [...labels.slice(1), ...all("kind")], // « Virement bancaire » : mieux que rien si le nom manque
     amount: split ? null : amounts[0],
     debit: split ? debit : null, credit: split ? credit : null,
     direction: all("direction")[0] ?? null, fee: net ? null : all("fee")[0] ?? null, balance: all("balance")[0] ?? null,
@@ -206,6 +208,13 @@ function statedBalance(lines: Cell[][], order: DateOrder): number | null {
   return best?.value ?? null;
 }
 
+const EVERYDAY = new Set(["Alimentation", "Restaurants", "Transport", "Abonnements", "Shopping"]);
+/** Des courses et des restaurants presque toujours en positif : les signes sont à l'envers. */
+function looksInverted(rows: StatementRow[]): boolean {
+  const everyday = rows.filter((r) => EVERYDAY.has(categorize(r.label, "expense").category));
+  return everyday.length >= 3 && everyday.filter((r) => r.amount > 0).length / everyday.length >= 0.9;
+}
+
 export function readStatement(table: Cell[][], forced?: ColumnMapping | null, forcedHeaderIndex?: number): Statement {
   let headerIndex = -1;
   let base: Omit<ColumnMapping, "dateOrder" | "invert"> | null = null;
@@ -275,6 +284,8 @@ export function readStatement(table: Cell[][], forced?: ColumnMapping | null, fo
       currency: mapping.currency !== null ? text(r[mapping.currency]).toUpperCase() || null : null,
     });
   });
+  // American Express et d'autres cartes écrivent les dépenses en positif.
+  if (!forced && mapping.amount !== null && mapping.direction === null && looksInverted(rows)) return readStatement(table, { ...mapping, invert: true }, headerIndex);
   // Certaines banques comptent déjà les frais dans le montant : l'enchaînement des soldes le dit.
   if (mapping.fee !== null && mapping.balance !== null) {
     const fees = rows.map((r) => Math.abs(parseAmount(table[r.line - 1][mapping.fee!]) ?? 0));
