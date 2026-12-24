@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import * as React from "react";
 import { toast } from "sonner";
-import { ChartTable, Legend, Relief, STRATA } from "@/components/charts";
+import { ChartTable, debtLegend, Legend, Relief, STRATA } from "@/components/charts";
 import { IconTile } from "@/components/icon";
 import { Page } from "@/components/layout/page";
 import { Money, useMoney } from "@/components/privacy";
@@ -39,7 +39,7 @@ export function WealthPage() {
   const add = <Menu trigger={<Button><Plus />Ajouter</Button>}><MenuItem onSelect={() => setOpen({ kind: "account", item: null })}><Wallet />Un compte ou un livret</MenuItem><MenuItem asChild><Link href="/investissements"><TrendingUp />Un placement</Link></MenuItem><MenuItem onSelect={() => setOpen({ kind: "estate", item: null })}><Building2 />Un bien immobilier</MenuItem><MenuItem onSelect={() => setOpen({ kind: "loan", item: null })}><HandCoins />Un crédit</MenuItem></Menu>;
   const classes = net ? Object.entries(net.classes).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]) : [];
   const total = sum(classes.map(([, v]) => v));
-  const legend = net ? [...STRATA.filter((s) => net.history.some((d) => d[s.key] !== 0)).map((s) => ({ name: s.name, color: s.color })), ...(net.debts ? [{ name: "Crédits", color: "var(--stratum-debt)" }] : [])] : [];
+  const legend = net ? [...STRATA.filter((s) => net.history.some((d) => d[s.key] !== 0)).map((s) => ({ name: s.name, color: s.color })), ...(net.debts ? debtLegend : [])] : [];
 
   return (
     <Page title="Patrimoine" actions={<>{net && !net.empty && <PdfButton onError={(e) => toast.error(errorMessage(e))} />}{add}</>}>

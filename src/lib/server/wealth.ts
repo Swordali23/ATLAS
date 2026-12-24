@@ -75,8 +75,14 @@ export type PortfolioDto = InvestmentsDto["portfolios"][number];
 export type HoldingDto = PortfolioDto["holdings"][number];
 export type OperationDto = PortfolioDto["operations"][number];
 
-export const listAccounts = async () => (await prisma.account.findMany({ where: { isArchived: false }, include: { _count: { select: { transactions: true } } }, orderBy: { createdAt: "asc" } }))
-  .map((a) => ({ id: a.id, name: a.name, type: a.type as "checking" | "savings" | "credit" | "cash", balance: a.balance, currency: a.currency, color: a.color, icon: a.icon, institution: a.institution, interestRate: a.interestRate, count: a._count.transactions }));
+export async function listAccounts() {
+  const [accounts, last] = await Promise.all([
+    prisma.account.findMany({ where: { isArchived: false }, include: { _count: { select: { transactions: true } } }, orderBy: { createdAt: "asc" } }),
+    prisma.transaction.groupBy({ by: ["accountId"], _max: { date: true } }),
+  ]);
+  const lastDate = new Map(last.map((l) => [l.accountId, l._max.date]));
+  return accounts.map((a) => ({ id: a.id, name: a.name, type: a.type as "checking" | "savings" | "credit" | "cash", balance: a.balance, currency: a.currency, color: a.color, icon: a.icon, institution: a.institution, interestRate: a.interestRate, count: a._count.transactions, lastDate: lastDate.get(a.id) ? toDay(lastDate.get(a.id)!) : null }));
+}
 export type AccountDto = Awaited<ReturnType<typeof listAccounts>>[number];
 
 export async function listLoans() {

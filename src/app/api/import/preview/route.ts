@@ -30,6 +30,6 @@ export const POST = route(async ({ body }) => {
       const k = manual.findIndex((t) => Math.abs(t.amount - r.amount) < 0.005 && Math.abs(daysBetween(t.date, r.date)) <= 3);
       if (k >= 0) similar = manual.splice(k, 1)[0].description;
     }
-    return { description: cleanLabel(r.label), category: guess.category, source: guess.source, duplicate: duplicate[i], similar };
+    return { description: cleanLabel(r.label, r.date), category: guess.category, source: guess.source, duplicate: duplicate[i], similar };
   });
 });

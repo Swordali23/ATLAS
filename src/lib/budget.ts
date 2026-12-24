@@ -41,9 +41,10 @@ export function carryOver(lines: BudgetLine[], spentByMonth: Record<Month, numbe
 
 export type BudgetState = "none" | "ok" | "warn" | "over";
 
-/** « warn » : à 85 % du budget, ou au rythme actuel le mois finira au-dessus. */
+/** « warn » à partir de 85 % du budget. Dépensé au montant près (un loyer), tout va bien. */
 export function budgetState(spent: number, available: number): BudgetState {
   if (available <= 0) return spent > 0 ? "over" : "none";
+  if (Math.abs(spent - available) < 1) return "ok";
   const r = spent / available;
   return r > 1 ? "over" : r >= 0.85 ? "warn" : "ok";
 }

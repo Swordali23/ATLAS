@@ -1,3 +1,4 @@
+import { addDays, type Day } from "@/lib/dates";
 import { normalize } from "@/lib/text";
 
 const ACRONYMS = new Set([
@@ -10,7 +11,7 @@ const MONTHS = "jan(?:v|vier)?|fev(?:r|rier)?|mars?|avr(?:il)?|mai|juin|juil(?:l
 
 // Préfixes techniques des banques, du plus long au plus court.
 const PREFIXES = [
-  /^(?:paiement|achat|facture|operation|retrait|avoir|annulation)?\s*(?:par\s+)?(?:carte|cb|c\.b\.)(?:\s+bancaire)?(?:\s+(?:n°?|no)?\s*[x*\d]{4,})?(?:\s+(?:du|le))?\b/i,
+  /^(?:paiement|achat|facture|operation|retrait|avoir|annulation)?\s*(?:par\s+)?(?:carte|cb|c\.b\.)(?:\s+bancaire)?(?:\s+(?:n°?|no)?\s*[x*\d]{4,})?(?:\s+(?:du|le)(?=\s+\d))?\b/i,
   /^(?:prlv|prelevement|prélèvement|prelvt)(?:\s+(?:sepa|europeen|européen|recu|reçu|emis|émis|recurrent|core))*(?:\s+(?:de|en faveur de))?\b/i,
   /^(?:virement|vir|virt)(?:\s+(?:sepa|inst|instantane|instantané|permanent|perm|recu|reçu|emis|émis|web|europeen|européen|externe|en faveur de|en votre faveur|de|pour|vers))*\b/i,
   /^(?:paiement|achat)(?:\s+(?:sans contact|internet|psc|en ligne))*\b/i,
@@ -18,9 +19,12 @@ const PREFIXES = [
 ];
 
 /** Rend lisible un libellé bancaire : « CARTE 23/11/26 CARREFOUR CITY CB*1234 » → « Carrefour City ». */
-export function cleanLabel(raw: string): string {
+export function cleanLabel(raw: string, date?: Day): string {
   let s = raw.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
   if (!s) return raw;
+
+  // Date d'achat collée, sans séparateur : « CARREFOUR 0211 » pour une opération du 3/11.
+  if (date) for (let i = 0; i <= 8; i++) { const [y, m, d] = addDays(date, -i).split("-"); s = s.replace(new RegExp(`(?<=\\s)${d}${m}(?:${y}|${y.slice(2)})?(?=\\s|$)`), " "); }
 
   // Virements structurés : /DE LE NOM /MOTIF LE MOTIF /REF …
   const structured = s.match(/\/(?:de|ben|nom)\s+(.+?)(?=\s*\/|$)/i);
@@ -60,7 +64,7 @@ function toTitle(s: string): string {
   if (letters && upper / letters.length < 0.6 && upper > 0) return s;
   return s.split(" ").map((w) => {
     if (ACRONYMS.has(w.toUpperCase())) return w.toUpperCase();
-    return w.toLowerCase().replace(/(^|[-'’.(])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
+    return w.toLowerCase().replace(/(^|[-'’.(])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase()).replace(/\.(Com|Fr|Net|Org|Eu|Io|Co)\b/g, (x) => x.toLowerCase());
   }).join(" ");
 }
 

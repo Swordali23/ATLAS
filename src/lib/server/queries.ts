@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { budgetFor, budgetState, carryOver, daysLeft, monthProgress, suggestBudget } from "@/lib/budget";
 import { FALLBACK_CATEGORY } from "@/lib/categories";
-import { addMonths, monthEnd, monthOf, monthRange, monthStart, today, toDate, toDay, type Day, type Month } from "@/lib/dates";
+import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthStart, today, toDate, toDay, type Day, type Month } from "@/lib/dates";
 import { round2, sum } from "@/lib/money";
 import { byCategory, cumulative, monthlySeries, previousPeriod, topMerchants, totals, type ReportTx } from "@/lib/report";
 import { prisma } from "@/lib/prisma";
@@ -107,11 +107,15 @@ export async function getReport(from: Day, to: Day, accountId?: string) {
   const before = previousPeriod(from, to);
   const txs = await loadTx(from, to, accountId);
   const old = await loadTx(before.from, before.to, accountId);
-  const prev = totals(old, isNeutral);
-  const prevCats = new Map(byCategory(old, "expense", isNeutral).map((c) => [c.name, c.total]));
+  // Période en cours : on compare avec l'avant arrêté au même jour, pas avec un mois entier.
+  const now = today(), partial = from <= now && now < to;
+  const until = partial ? [addDays(before.from, daysBetween(from, now)), before.to].sort()[0] : before.to;
+  const comparable = old.filter((t) => t.date <= until);
+  const prev = totals(comparable, isNeutral);
+  const prevCats = new Map(byCategory(comparable, "expense", isNeutral).map((c) => [c.name, c.total]));
   const months = monthRange(monthOf(from), monthOf(to));
   return {
-    from, to, previous: { ...before, ...prev, hasData: old.length > 0 }, count: txs.length,
+    from, to, previous: { ...before, ...prev, partial, hasData: comparable.length > 0 }, count: txs.length,
     totals: totals(txs, isNeutral),
     expenses: byCategory(txs, "expense", isNeutral).map((c) => ({ ...c, previous: prevCats.get(c.name) ?? 0 })),
     incomes: byCategory(txs, "income", isNeutral),

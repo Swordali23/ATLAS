@@ -38,6 +38,8 @@ export interface Statement {
   mapping: ColumnMapping | null;
   rows: StatementRow[];
   ignored: { line: number; reason: string; text: string }[];
+  /** Solde écrit hors du tableau : « Solde au 30/11/2026 ; 1 500,00 ». */
+  stated: number | null;
   signature: string;        // même banque, mêmes colonnes → même signature
 }
 
@@ -178,6 +180,25 @@ const FAILED = /^(failed|reverted|declined|cancell?ed|echoue|refuse|annule|rejet
 const DEBIT_WORD = /^(d|debit|dbit|out|sortant|sortie|depense|-)$/;
 const CREDIT_WORD = /^(c|credit|crdt|in|entrant|entree|recette|\+)$/;
 
+const NOT_FINAL = /\b(initial|precedent|ancien|debut|depart|ouverture|previsionnel|avenir|a venir|opening)\b/;
+
+/** Cherche un solde annoncé au-dessus ou au-dessous du tableau. */
+function statedBalance(lines: Cell[][]): number | null {
+  let best: { date: Day; value: number } | null = null;
+  for (const r of lines) {
+    const all = r.map(text).filter(Boolean);
+    const joined = all.join(" ");
+    if (!/\b(solde|balance)\b/i.test(joined) || NOT_FINAL.test(normalize(joined))) continue;
+    const day = joined.match(/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2}/)?.[0];
+    const own = all.filter((c) => /\d/.test(c) && !/[a-z]{4,}/i.test(c) && !parseDate(c)).map((c) => parseAmount(c)).find((n) => n !== null);
+    const inline = joined.replace(day ?? "", " ").match(/[-+−]?\s?\d[\d\s\u00a0\u202f.]*[.,]\d{2}(?!\d)/)?.[0];
+    const value = own ?? (inline ? parseAmount(inline) : null);
+    const date = (day && parseDate(day)) || "0000-00-00";
+    if (value !== null && (!best || date > best.date)) best = { date, value };
+  }
+  return best?.value ?? null;
+}
+
 export function readStatement(table: Cell[][], forced?: ColumnMapping | null, forcedHeaderIndex?: number): Statement {
   let headerIndex = -1;
   let base: Omit<ColumnMapping, "dateOrder" | "invert"> | null = null;
@@ -199,7 +220,7 @@ export function readStatement(table: Cell[][], forced?: ColumnMapping | null, fo
   const header = headerIndex >= 0 ? table[headerIndex].map(text) : null;
   const signature = header ? header.map((h) => normalize(h)).join("|") : `sans-entete:${Math.max(0, ...table.slice(0, 20).map((r) => r.length))}`;
   const data = table.slice(headerIndex + 1);
-  if (!base) return { header, headerIndex, mapping: null, rows: [], ignored: [], signature };
+  if (!base) return { header, headerIndex, mapping: null, rows: [], ignored: [], stated: null, signature };
 
   const mapping: ColumnMapping = {
     ...base,
@@ -247,7 +268,8 @@ export function readStatement(table: Cell[][], forced?: ColumnMapping | null, fo
       currency: mapping.currency !== null ? text(r[mapping.currency]).toUpperCase() || null : null,
     });
   });
-  return { header, headerIndex, mapping, rows, ignored, signature };
+  const outside = [...table.slice(0, Math.max(0, headerIndex)), ...ignored.map((i) => table[i.line - 1])];
+  return { header, headerIndex, mapping, rows, ignored, stated: statedBalance(outside), signature };
 }
 
 /** Solde après la dernière opération, si le relevé le donne. */

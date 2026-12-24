@@ -15,13 +15,14 @@ const s = StyleSheet.create({
   footer: { position: "absolute", bottom: 26, left: 40, right: 40, flexDirection: "row", justifyContent: "space-between", color: MUTED, fontSize: 8 },
 });
 /** Les polices intégrées au PDF n'ont ni l'espace fine ni le signe moins typographique. */
-const t = (x: string) => x.replace(/[\u202f\u00a0\u2009]/g, " ").replace(/−/g, "-").replace(/’/g, "'");
+const t = (x: string) => x.normalize("NFC").replace(/[\u202f\u00a0\u2009]/g, " ").replace(/−/g, "-").replace(/’/g, "'");
 const eur = (n: number, c?: string) => t(formatMoney(n, c)), eur0 = (n: number) => t(formatMoneyRound(n)), pct = (n: number, sign = false) => t(formatPercent(n, { sign }));
 
 function Table({ title, head, widths, rows, total }: { title: string; head: string[]; widths: number[]; rows: string[][]; total?: string[] }) {
   const line = (cells: string[], key: React.Key, style: { color?: string; borderTopWidth?: number; fontFamily?: string } = {}) => <View key={key} style={[s.row, style]} wrap={false}>{cells.map((c, i) => <Text key={i} style={{ width: `${widths[i]}%`, textAlign: i ? "right" : "left", paddingRight: i ? 0 : 6 }}>{t(c)}</Text>)}</View>;
   if (!rows.length) return null;
-  return <View><Text style={s.h2} minPresenceAhead={50}>{title}</Text>{line(head, "head", { color: MUTED, borderTopWidth: 0 })}{rows.map((r, i) => line(r, i))}{total && line(total, "total", s.bold)}</View>;
+  // Le titre reste avec sa première ligne.
+  return <View><View wrap={false}><Text style={s.h2}>{title}</Text>{line(head, "head", { color: MUTED, borderTopWidth: 0 })}{line(rows[0], 0)}</View>{rows.slice(1).map((r, i) => line(r, i + 1))}{total && line(total, "total", s.bold)}</View>;
 }
 
 function Curve({ net }: { net: NetWorthDto }) {

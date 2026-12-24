@@ -4,7 +4,7 @@ import { ArrowRight, BellRing, Check, CircleAlert, CloudOff, FileUp, SlidersHori
 import Link from "next/link";
 import * as React from "react";
 import { useCategories } from "@/components/category-picker";
-import { ChartTable, Legend, Relief, STRATA } from "@/components/charts";
+import { ChartTable, debtLegend, Legend, Relief, STRATA } from "@/components/charts";
 import { IconTile } from "@/components/icon";
 import { Page } from "@/components/layout/page";
 import { useTxEditor } from "@/components/layout/shell";
@@ -19,7 +19,7 @@ import { addDays, currentMonth, daysBetween, formatMonth, formatMonthName, today
 import { formatPercent } from "@/lib/money";
 import { plural } from "@/lib/text";
 import type { BudgetDto, TxDto } from "@/lib/server/queries";
-import type { NetWorthDto } from "@/lib/server/wealth";
+import type { AccountDto, NetWorthDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
 
 interface Recent { items: TxDto[]; total: number }
@@ -29,6 +29,8 @@ export function HomePage() {
   const { data: net, error, mutate } = useApi<NetWorthDto>("/api/networth");
   const { data: budget } = useApi<BudgetDto>(`/api/budget?month=${month}`);
   const { data: recent } = useApi<Recent>("/api/transactions?size=6");
+  const { data: accounts } = useApi<AccountDto[]>("/api/accounts");
+  const names = React.useMemo(() => new Map(accounts?.map((a) => [a.id, a.name])), [accounts]);
   if (error && !net) return <Page title="Accueil"><Card><ErrorState error={error} retry={() => mutate()} /></Card></Page>;
   if (!net || !recent) return <Page title="Accueil"><Skeleton className="h-96 rounded-2xl" /><div className="grid gap-5 lg:grid-cols-2"><Skeleton className="h-64 rounded-2xl" /><Skeleton className="h-64 rounded-2xl" /></div></Page>;
   if (net.empty && !recent.total) return <Welcome />;
@@ -40,7 +42,7 @@ export function HomePage() {
       </div>
       <div className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
         <Card className="pb-3"><CardHeader title="Dernières opérations"><Button asChild variant="link" size="inline"><Link href="/transactions">Tout voir<ArrowRight /></Link></Button></CardHeader>
-          {recent.items.length ? <ul className="px-2 pt-2">{recent.items.map((t) => <TransactionRow key={t.id} tx={t} showDate />)}</ul> : <p className="px-5 py-6 text-muted">Aucune opération pour l’instant. <Link href="/import" className="text-primary underline underline-offset-4">Importer un relevé</Link></p>}</Card>
+          {recent.items.length ? <ul className="px-2 pt-2">{recent.items.map((t) => <TransactionRow key={t.id} tx={t} showDate accounts={names} />)}</ul> : <p className="px-5 py-6 text-muted">Aucune opération pour l’instant. <Link href="/import" className="text-primary underline underline-offset-4">Importer un relevé</Link></p>}</Card>
         <Upcoming />
       </div>
     </Page>
@@ -54,7 +56,7 @@ function NetWorthCard({ net }: { net: NetWorthDto }) {
   const previous = net.history.at(-2);
   const change = previous ? net.net - previous.net : 0;
   const present = STRATA.filter((s) => data.some((d) => d[s.key] !== 0));
-  const legend = [...present.map((s) => ({ name: s.name, color: s.color })), ...(net.debts ? [{ name: "Crédits", color: "var(--stratum-debt)" }] : [])];
+  const legend = [...present.map((s) => ({ name: s.name, color: s.color })), ...(net.debts ? debtLegend : [])];
   return (
     <Card className="flex flex-col">
       <div className="flex flex-wrap items-start justify-between gap-4 px-5 pt-5 sm:px-7 sm:pt-6">
@@ -62,7 +64,7 @@ function NetWorthCard({ net }: { net: NetWorthDto }) {
           {previous && Math.abs(change) >= 1 && <p className="mt-1 text-muted"><Money value={change} sign tone round className="font-semibold" />{previous.net > 0 && ` (${formatPercent(change / previous.net, { sign: true })})`} depuis fin {formatMonthName(previous.month)}</p>}</div>
         {net.history.length > 12 && <Segmented size="sm" label="Durée" value={span} onChange={setSpan} options={[{ value: "12", label: "1 an" }, { value: "36", label: "3 ans" }]} />}
       </div>
-      {data.length > 1 ? <><div className="mt-4 flex-1 px-3 sm:px-5"><Relief data={data} height={280} /></div><div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-2 pt-3 sm:px-7">{legend.length > 1 && <Legend items={legend} />}</div><ChartTable caption="Patrimoine par mois" head={["Mois", ...legend.map((l) => l.name), "Net"]} rows={[...data].reverse().map((d) => [formatMonth(d.month), ...present.map((s) => m.round(d[s.key])), ...(net.debts ? [m.round(-d.debts)] : []), m.round(d.net)])} /></>
+      {data.length > 1 ? <><div className="mt-4 flex-1 px-3 sm:px-5"><Relief data={data} height={280} /></div><div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-2 pt-3 sm:px-7">{legend.length > 1 && <Legend items={legend} />}</div><ChartTable caption="Patrimoine par mois" head={["Mois", ...present.map((x) => x.name), ...(net.debts ? ["Crédits"] : []), "Net"]} rows={[...data].reverse().map((d) => [formatMonth(d.month), ...present.map((s) => m.round(d[s.key])), ...(net.debts ? [m.round(-d.debts)] : []), m.round(d.net)])} /></>
         : <p className="px-5 pb-6 pt-4 text-muted sm:px-7">Votre courbe se dessinera au fil des mois, ou dès que vous importez un relevé plus ancien.</p>}
     </Card>
   );

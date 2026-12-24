@@ -161,10 +161,15 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
   const foreign = [...new Set(rows.map((r) => r.currency).filter((c): c is string => !!c && /^[A-Z]{3}$/.test(c)))];
 
   const current = accounts.find((a) => a.id === account);
-  const closing = files.length === 1 ? closingBalance(files[0].statement.rows) : null;
+  // Solde final : celui du relevé le plus récent.
+  const end = (f: Loaded) => f.statement.rows.reduce((d, r) => (r.date > d ? r.date : d), "");
+  const latest = files.reduce((a, f) => (end(f) > end(a) ? f : a));
+  const closing = closingBalance(latest.statement.rows) ?? latest.statement.stated;
   const total = sum(chosen.map((r) => r.amount));
   // Compte tout neuf avec un solde déjà saisi : ces opérations y sont sans doute déjà comptées.
-  const auto: BalanceMode = closing !== null ? "set" : current && current.count === 0 && current.balance !== 0 ? "keep" : "add";
+  // Relevé plus ancien que le compte : son solde final n'est plus d'actualité.
+  const older = !!current?.lastDate && end(latest) < current.lastDate;
+  const auto: BalanceMode = older ? "keep" : closing !== null ? "set" : current && current.count === 0 && current.balance !== 0 ? "keep" : "add";
   const [modeChoice, setMode] = React.useState<BalanceMode | null>(null);
   const [exactChoice, setExact] = React.useState<string | null>(null);
   const mode = modeChoice ?? auto;
@@ -190,12 +195,12 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
         <div className="mt-5 grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
           <div className="space-y-4"><Field label="Compte"><Select value={account} onChange={onAccount} options={[...accounts.map((a) => ({ value: a.id, label: a.name, hint: formatMoney(a.balance, a.currency) })), { value: NEW, label: "Créer un nouveau compte" }]} /></Field>
             {account === NEW && <Field label="Nom du nouveau compte"><Input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={60} /></Field>}</div>
-          <div className="space-y-4"><Field label="Solde du compte après l’import" hint={mode === "set" && closing !== null && exact === fromNumber(closing) ? "Solde lu dans votre relevé." : mode === "keep" ? "À choisir si le solde affiché compte déjà ces opérations." : undefined}>
+          <div className="space-y-4"><Field label="Solde du compte après l’import" hint={mode === "set" && closing !== null && exact === fromNumber(closing) ? "Solde lu dans votre relevé." : mode === "keep" ? (older ? "Ce relevé est plus ancien que vos dernières opérations : votre solde en tient sûrement déjà compte." : "À choisir si le solde affiché compte déjà ces opérations.") : undefined}>
             <Select<BalanceMode> value={mode} onChange={setMode} options={[
               { value: "add", label: `Ajouter ces opérations : ${formatMoney(round2((current?.balance ?? 0) + total), currency)}` },
               ...(current ? [{ value: "keep" as const, label: `Garder le solde actuel : ${formatMoney(current.balance, currency)}` }] : []),
               { value: "set", label: "Indiquer le solde exact" }]} /></Field>
-            {mode === "set" && <Field label="Solde exact aujourd’hui"><AmountInput value={exact} onValue={setExact} placeholder="0,00" /></Field>}</div>
+            {mode === "set" && <Field label="Solde exact"><AmountInput value={exact} onValue={setExact} placeholder="0,00" /></Field>}</div>
         </div>
       </Card>
 

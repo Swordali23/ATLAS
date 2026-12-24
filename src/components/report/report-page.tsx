@@ -77,7 +77,7 @@ function Content({ r, budget, account }: { r: ReportDto; budget?: number; accoun
       <Card className="p-5 sm:p-7">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div><p className="text-muted">Vous avez dépensé</p><p className="display text-5xl font-semibold sm:text-6xl">{m.round(t.expense)}</p>
-            <p className="mt-1 text-muted">{p.hasData ? <><Delta now={t.expense} before={p.expense} upIsBad />{" "}{Math.abs(t.expense - p.expense) >= 0.5 ? "que" : "Autant que"} sur la période d’avant ({formatPeriod(p.from, p.to).toLowerCase()})</> : top ? <>Premier poste : {top.name}, {formatPercent(top.share, { digits: 0 })} du total</> : null}</p></div>
+            <p className="mt-1 text-muted">{p.hasData ? <><Delta now={t.expense} before={p.expense} upIsBad />{" "}{Math.abs(t.expense - p.expense) >= 0.5 ? "qu’" : "Autant qu’"}{p.partial ? "à la même date de la période d’avant" : "sur la période d’avant"} ({formatPeriod(p.from, p.to).toLowerCase()})</> : top ? <>Premier poste : {top.name}, {formatPercent(top.share, { digits: 0 })} du total</> : null}</p></div>
           <dl className="grid grid-cols-2 gap-x-10 gap-y-4 sm:flex">
             <div><dt className="text-sm text-muted">Revenus</dt><dd className="text-xl font-semibold"><Money value={t.income} round /></dd></div>
             <div><dt className="text-sm text-muted">{t.net >= 0 ? "Reste" : "Manque"}</dt><dd className={cn("text-xl font-semibold", t.net < 0 && "text-bad")}><Money value={Math.abs(t.net)} round /></dd></div>
@@ -86,14 +86,14 @@ function Content({ r, budget, account }: { r: ReportDto; budget?: number; accoun
           </dl>
         </div>
       </Card>
-      {r.uncategorized > 0 && <Notice tone="warn" icon={Tag}><div className="flex flex-wrap items-center justify-between gap-2"><span>{plural(r.uncategorized, "opération n’est pas classée", "opérations ne sont pas classées")} : le bilan sera plus juste une fois rangées.</span><Button asChild size="sm" variant="secondary"><Link href={`/transactions?categorie=Autre&du=${r.from}&au=${r.to}`}>Classer</Link></Button></div></Notice>}
+      {r.uncategorized > 0 && <Notice tone="warn" icon={Tag}><div className="flex flex-wrap items-center justify-between gap-2"><span>{plural(r.uncategorized, "opération n’est pas classée", "opérations ne sont pas classées")} : classez-les pour un bilan plus juste.</span><Button asChild size="sm" variant="secondary"><Link href={`/transactions?categorie=Autre&du=${r.from}&au=${r.to}`}>Classer</Link></Button></div></Notice>}
       <div className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
         <Card><CardHeader title="Dépenses par catégorie" hint="Cliquez pour voir le détail." />
           <ul className="px-2 py-3">{shown.map((c) => { const k = find(c.name, "expense"); return (
             <li key={c.name}><Link href={link(c.name, "expense")} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-sunken/60"><IconTile icon={k?.icon ?? "tag"} color={k?.color ?? "gray"} />
               <span className="min-w-0 flex-1"><span className="flex items-baseline justify-between gap-3"><span className="truncate font-medium">{c.name}</span><Money value={c.total} className="font-semibold" /></span>
                 <Meter className="my-1.5 h-2" label={`${c.name}, ${formatPercent(c.share, { digits: 0 })} des dépenses`} value={c.total} max={max} color={`var(--c-${k?.color ?? "gray"})`} />
-                <span className="flex justify-between gap-3 text-sm text-muted"><span>{formatPercent(c.share, { digits: 0 })}, {plural(c.count, "opération")}</span>{p.hasData && (c.previous ? <Delta now={c.total} before={c.previous} upIsBad /> : <Badge>Nouveau</Badge>)}</span></span></Link></li>); })}</ul>
+                <span className="flex justify-between gap-3 text-sm text-muted"><span>{formatPercent(c.share, { digits: 0 })}, {plural(c.count, "opération")}</span>{p.hasData && (c.previous ? <Delta now={c.total} before={c.previous} upIsBad /> : !p.partial && <Badge>Nouveau</Badge>)}</span></span></Link></li>); })}</ul>
           {r.expenses.length > 10 && <div className="px-5 pb-4"><Button variant="ghost" size="sm" onClick={() => setAll(!all)}>{all ? "Voir moins" : `Voir les ${r.expenses.length} catégories`}</Button></div>}
           {!r.expenses.length && <p className="px-5 pb-6 text-muted">Aucune dépense sur cette période.</p>}
         </Card>

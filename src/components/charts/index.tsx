@@ -9,6 +9,20 @@ import { cn } from "@/lib/utils";
 const axis = { stroke: "var(--line)", tick: { fill: "var(--muted)", fontSize: 12 }, tickLine: false, axisLine: false } as const;
 const cursorLine = { stroke: "var(--line-strong)", strokeWidth: 1 };
 
+/** Graduations rondes, au plus près des données. */
+function scale(values: number[], count = 4) {
+  const max = Math.max(0, ...values), min = Math.min(0, ...values);
+  if (max === min) return { ticks: [0, 100], domain: [0, 100] };
+  const raw = (max - min) / count, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((x) => x >= raw)!;
+  const first = Math.floor(min / step), last = Math.ceil(max / step);
+  const ticks = Array.from({ length: last - first + 1 }, (_, i) => Math.round((first + i) * step * 100) / 100);
+  return { ticks, domain: [ticks[0], ticks[ticks.length - 1]] };
+}
+
+/** Une étiquette sur n : l'axe des mois reste régulier. */
+const every = (n: number, max = 8) => Math.max(0, Math.ceil(n / max) - 1);
+
 interface Item { name?: unknown; value?: unknown; color?: string; dataKey?: unknown }
 interface TipProps { active?: boolean; payload?: readonly Item[]; label?: unknown }
 
@@ -27,9 +41,9 @@ export function Legend({ items, className }: { items: { name: string; color: str
 }
 
 /** Les mêmes chiffres sous forme de tableau, pour les lecteurs d'écran et la copie. */
-export function ChartTable({ caption, head, rows }: { caption: string; head: string[]; rows: (string | number)[][] }) {
+export function ChartTable({ caption, head, rows, label = "Voir les chiffres" }: { label?: string; caption: string; head: string[]; rows: (string | number)[][] }) {
   return (
-    <details className="px-5 pb-4 text-sm"><summary className="inline-block rounded text-muted hover:text-ink">Voir les chiffres</summary>
+    <details className="px-5 pb-4 text-sm"><summary className="inline-block rounded text-muted hover:text-ink">{label}</summary>
       <div className="mt-2 max-h-72 overflow-auto rounded-lg border border-line"><table className="num w-full"><caption className="sr-only">{caption}</caption>
         <thead className="sticky top-0 bg-sunken"><tr>{head.map((h, i) => <th key={h} className={cn("whitespace-nowrap px-3 py-2 font-medium", i ? "text-right" : "text-left")}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r) => <tr key={r[0]} className="border-t border-line">{r.map((c, i) => <td key={i} className={cn("whitespace-nowrap px-3 py-1.5", i ? "text-right" : "text-left")}>{c}</td>)}</tr>)}</tbody></table></div>
@@ -45,6 +59,10 @@ export const STRATA = [
   { key: "realEstate", name: "Immobilier", color: "var(--stratum-3)" },
 ] as const;
 
+/** Avec des crédits, le net passe au milieu des couches : il lui faut sa ligne. */
+export const NET_LINE = "var(--ochre)";
+export const debtLegend = [{ name: "Crédits", color: "var(--stratum-debt)" }, { name: "Net", color: NET_LINE }];
+
 export interface StrataPoint { month: string; cash: number; investments: number; realEstate: number; debts: number; net: number; estimated?: boolean }
 
 /** Le relief du patrimoine : les couches s'empilent, les dettes creusent sous la surface. */
@@ -57,17 +75,17 @@ export function Relief({ data, height = 260 }: { data: StrataPoint[]; height?: n
     <Frame height={height} label={`Évolution du patrimoine net, de ${m.round(data[0]?.net ?? 0)} à ${m.round(data.at(-1)?.net ?? 0)}`}>
       <ComposedChart data={rows} stackOffset="sign" margin={{ top: 12, right: 0, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--grid)" />
-        <XAxis dataKey="month" {...axis} tickFormatter={(v: string) => (v.endsWith("-01") ? v.slice(0, 4) : formatMonthShort(v))} minTickGap={28} />
-        <YAxis {...axis} width={62} tickFormatter={m.compact} tickCount={5} />
+        <XAxis dataKey="month" {...axis} tickFormatter={(v: string) => (v.endsWith("-01") ? v.slice(0, 4) : formatMonthShort(v))} interval={every(rows.length)} />
+        <YAxis {...axis} width={62} tickFormatter={m.compact} {...scale(data.flatMap((d) => [Math.max(0, d.cash) + d.investments + d.realEstate, d.net, -d.debts]))} />
         <Tooltip cursor={cursorLine} content={({ active, label }: TipProps) => {
           const d = data.find((x) => x.month === label);
           if (!active || !d) return null;
-          return <TipBox title={formatMonth(d.month)} footer={d.estimated ? "Reconstitué à partir de vos opérations" : undefined} rows={[...STRATA.filter((s) => d[s.key] !== 0).map((s) => ({ name: s.name, value: m.round(d[s.key]), color: s.color })), ...(d.debts ? [{ name: "Crédits", value: m.round(-d.debts), color: "var(--stratum-debt)" }] : []), { name: "Patrimoine net", value: m.round(d.net), strong: true }]} />;
+          return <TipBox title={formatMonth(d.month)} footer={d.estimated ? "Reconstitué à partir de vos opérations" : undefined} rows={[...STRATA.filter((s) => d[s.key] !== 0).map((s) => ({ name: s.name, value: m.round(d[s.key]), color: s.color })), ...(d.debts ? [{ name: "Crédits", value: m.round(-d.debts), color: "var(--stratum-debt)" }] : []), { name: "Patrimoine net", value: m.round(d.net), strong: true, color: debts ? NET_LINE : undefined }]} />;
         }} />
         {layers.map((s) => <Area key={s.key} dataKey={s.key} name={s.name} stackId="s" type="monotone" stroke="var(--surface)" strokeWidth={2} fill={s.color} fillOpacity={1} isAnimationActive={false} activeDot={false} />)}
         {debts && <Area dataKey="below" name="Crédits" stackId="s" type="monotone" stroke="var(--surface)" strokeWidth={2} fill="var(--stratum-debt)" fillOpacity={1} isAnimationActive={false} activeDot={false} />}
         {debts && <ReferenceLine y={0} stroke="var(--line-strong)" />}
-        <Line dataKey="net" name="Patrimoine net" type="monotone" stroke="var(--ink)" strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2, fill: "var(--ink)" }} isAnimationActive={false} />
+        {debts && <Line dataKey="net" name="Patrimoine net" type="monotone" stroke={NET_LINE} strokeWidth={2.5} dot={false} activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2, fill: NET_LINE }} isAnimationActive={false} />}
       </ComposedChart>
     </Frame>
   );
@@ -81,8 +99,8 @@ export function FlowBars({ data, height = 220 }: { data: { month: string; income
     <Frame height={height} label="Revenus et dépenses par mois">
       <BarChart data={data} barGap={2} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--grid)" />
-        <XAxis dataKey="month" {...axis} tickFormatter={formatMonthShort} />
-        <YAxis {...axis} width={62} tickFormatter={m.compact} tickCount={5} />
+        <XAxis dataKey="month" {...axis} tickFormatter={formatMonthShort} interval={every(data.length, 12)} />
+        <YAxis {...axis} width={62} tickFormatter={m.compact} {...scale(data.flatMap((d) => [d.income, d.expense]))} />
         <Tooltip cursor={{ fill: "var(--sunken)", opacity: 0.6 }} content={({ active, label }: TipProps) => {
           const d = data.find((x) => x.month === label);
           return active && d ? <TipBox title={formatMonth(d.month)} rows={[{ name: "Revenus", value: m.full(d.income), color: FLOW.income }, { name: "Dépenses", value: m.full(d.expense), color: FLOW.expense }, { name: "Reste", value: m.full(d.income - d.expense), strong: true }]} /> : null;
@@ -105,7 +123,7 @@ export function SpendCurve({ current, previous, budget, today, height = 220 }: {
       <LineChart data={data} margin={{ top: 16, right: 8, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--grid)" />
         <XAxis dataKey="i" type="number" domain={[0, Math.max(1, n - 1)]} {...axis} tickFormatter={(i: number) => (data[i]?.date ? formatDayShort(data[i].date!) : "")} minTickGap={36} allowDecimals={false} />
-        <YAxis {...axis} width={62} tickFormatter={m.compact} tickCount={5} domain={[0, top ? Math.ceil(top * 1.05) : 100]} />
+        <YAxis {...axis} width={62} tickFormatter={m.compact} {...scale([top * 1.03])} />
         <Tooltip cursor={cursorLine} content={({ active, label }: TipProps) => {
           const d = data[Number(label)];
           return active && d ? <TipBox title={d.date ? formatDay(d.date) : `Jour ${d.i + 1}`} rows={[...(d.now !== null ? [{ name: "Cette période", value: m.full(d.now), color: "var(--primary)" }] : []), ...(d.before !== null ? [{ name: "Période d’avant", value: m.full(d.before), color: "var(--line-strong)" }] : [])]} /> : null;
@@ -144,7 +162,7 @@ export function ProjectionChart({ data, labelOf, target, height = 280 }: { data:
       <ComposedChart data={rows} margin={{ top: 16, right: 0, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--grid)" />
         <XAxis dataKey="year" {...axis} tickFormatter={labelOf} minTickGap={32} />
-        <YAxis {...axis} width={62} tickFormatter={m.compact} tickCount={5} />
+        <YAxis {...axis} width={62} tickFormatter={m.compact} {...scale([...rows.map((r) => r.total), target ?? 0])} />
         <Tooltip cursor={cursorLine} content={({ active, label }: TipProps) => {
           const d = rows.find((r) => r.year === label);
           return active && d ? <TipBox title={labelOf(d.year)} rows={[{ name: "Versé", value: m.round(d.contributed), color: "var(--stratum-3)" }, { name: "Gains", value: m.round(d.total - d.contributed), color: "var(--stratum-1)" }, { name: "Total", value: m.round(d.total), strong: true }]} /> : null;
@@ -164,7 +182,7 @@ export function MonthBars({ data, height = 180, color = "var(--stratum-2)", name
       <BarChart data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--grid)" />
         <XAxis dataKey="month" {...axis} tickFormatter={formatMonthShort} />
-        <YAxis {...axis} width={62} tickFormatter={m.compact} tickCount={4} />
+        <YAxis {...axis} width={62} tickFormatter={m.compact} {...scale(data.map((d) => d.amount), 3)} />
         <Tooltip cursor={{ fill: "var(--sunken)", opacity: 0.6 }} content={({ active, payload, label }: TipProps) => (active && payload?.length ? <TipBox title={formatMonth(String(label))} rows={[{ name, value: m.full(Number(payload[0].value)), color }]} /> : null)} />
         <Bar dataKey="amount" fill={color} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
       </BarChart>

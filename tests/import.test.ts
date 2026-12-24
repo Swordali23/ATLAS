@@ -134,3 +134,22 @@ describe("libellés", () => {
     expect(merchantKey("CARTE 28/11/26 CARREFOUR CITY CB*1234")).toBe(merchantKey("CARTE 02/12/26 CARREFOUR CITY 12 CB*1234"));
   });
 });
+
+describe("solde annoncé hors du tableau", () => {
+  const body = "Date;Libellé;Montant\n12/11/2026;BOULANGERIE;-4,20\n";
+  it.each([
+    ["Solde au 30/11/2026;1 500,00;\n", 1500], ["Solde au 30/11/2026 : -1 234,56 EUR\n", -1234.56], ["Solde initial;900,00\nSolde final;895,80\n", 895.8],
+    ["Compte 0001\nSolde au 01/11/2026;900,00\nSolde au 30/11/2026;895,80\n", 895.8], ["Compte 0001\n", null],
+  ])("%s", (pre, n) => expect(read(pre + body).stated).toBe(n));
+  it("sous le tableau", () => expect(read(`${body};Solde au 30/11/2026;895,80\n`).stated).toBe(895.8));
+});
+
+describe("libellés avec date collée", () => {
+  it("retire la date d'achat, pas le nom", () => {
+    expect(cleanLabel("CB CARREFOUR CITY 0211 PARIS", "2026-11-03")).toBe("Carrefour City Paris");
+    expect(cleanLabel("CB CARREFOUR CITY 0211 PARIS", "2026-07-03")).toBe("Carrefour City 0211 Paris");
+    expect(cleanLabel("CB LE PETIT CHEF", "2026-07-03")).toBe("Le Petit Chef");
+    expect(cleanLabel("CB LE 12/11 BIOCOOP")).toBe("Biocoop");
+    expect(cleanLabel("PRLV SEPA NETFLIX.COM")).toBe("Netflix.com");
+  });
+});
