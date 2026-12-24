@@ -4,6 +4,7 @@ import { BellRing, CalendarClock, ClipboardCopy, CloudOff, Ellipsis, HandCoins, 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { MonthBars, Sparkline } from "@/components/charts";
+import { CopyDialog } from "@/components/copy-dialog";
 import { Dot } from "@/components/icon";
 import { Page } from "@/components/layout/page";
 import { Money, useMoney } from "@/components/privacy";
@@ -14,11 +15,11 @@ import { useApi } from "@/lib/client";
 import { formatDay, formatDayShort, today } from "@/lib/dates";
 import { lifeInsurance } from "@/lib/holdings";
 import { formatPercent, formatPrice, sum } from "@/lib/money";
+import { investmentsSummary } from "@/lib/summary";
 import { plural } from "@/lib/text";
 import type { HoldingDto, InvestmentsDto, PortfolioDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
 import { AnalysisView } from "./analysis-view";
-import { CopyDialog } from "./copy-dialog";
 import { HoldingDialog, OperationDialog, PORTFOLIO_LABELS, PortfolioDialog } from "./dialogs";
 import { HoldingPanel, OperationList, SOURCE_NOTE } from "./holding-panel";
 
@@ -61,7 +62,7 @@ export function InvestmentsPage() {
           {view === "analyse" ? <AnalysisView /> : view === "dividendes" ? <DividendsView /> : data.portfolios.map((p) => <PortfolioCard key={p.id} p={p} onOpen={(kind, holding) => setOpen(kind === "portfolio" ? { kind, portfolio: p } : { kind, portfolio: p, holding })} />)}
         </>
       )}
-      {copying && data && <CopyDialog data={data} onOpenChange={setCopying} />}
+      {copying && data && <CopyDialog build={(amounts) => investmentsSummary(data, { today: today(), amounts, labels: PORTFOLIO_LABELS })} onOpenChange={setCopying} />}
       {current?.kind === "portfolio" && <PortfolioDialog key={current.portfolio?.id} portfolio={target?.p ?? null} onOpenChange={close} />}
       {current?.kind === "holding" && target?.p && <HoldingDialog key={current.holding?.id} holding={target.h} portfolioId={target.p.id} onOpenChange={close} />}
       {current?.kind === "operation" && target?.p && <OperationDialog portfolio={target.p} holding={target.h} onOpenChange={close} />}
