@@ -6,7 +6,7 @@ import { serializeTx, TX_INCLUDE } from "@/lib/server/queries";
 import { prisma } from "@/lib/prisma";
 
 const schema = z.object({
-  accountId: f.id, toAccountId: f.id.nullable(), type: z.enum(["income", "expense", "transfer"]), amount: f.positive,
+  accountId: f.id, toAccountId: f.id.nullable(), type: z.enum(["income", "expense", "transfer"]), amount: f.amount,
   description: f.text, category: f.text, date: f.day, notes: f.longText.nullable(),
 }).partial();
 

@@ -61,11 +61,11 @@ export function Select<T extends string>({ value, onChange, options, placeholder
         <span className="truncate"><S.Value placeholder={placeholder} /></span><S.Icon><ChevronDown className="size-4 text-muted" /></S.Icon>
       </S.Trigger>
       <S.Portal>
-        <S.Content position="popper" sideOffset={4} collisionPadding={8} className="z-[60] max-h-[min(22rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] animate-fade overflow-hidden rounded-xl border border-line bg-surface shadow-pop">
+        <S.Content position="popper" sideOffset={4} collisionPadding={8} className="z-[60] max-h-[min(22rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-1rem)] animate-fade overflow-hidden rounded-xl border border-line bg-surface shadow-pop">
           <S.Viewport className="p-1">
             {options.map((o) => (
               <S.Item key={o.value} value={o.value} className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-2.5 py-2 outline-none data-[highlighted]:bg-sunken">
-                <S.ItemText>{o.label}</S.ItemText>{o.hint && <span className="ml-auto text-sm text-muted">{o.hint}</span>}
+                <span className="min-w-0 truncate"><S.ItemText>{o.label}</S.ItemText></span>{o.hint && <span className="ml-auto shrink-0 text-sm text-muted">{o.hint}</span>}
                 <S.ItemIndicator><Check className="size-4 text-primary" /></S.ItemIndicator>
               </S.Item>
             ))}

@@ -3,6 +3,9 @@ import { round2, sum } from "@/lib/money";
 
 export interface BudgetLine { month: Month; amount: number }
 
+/** Montant qui vaut avant le premier mois budgété. Sert à l'affichage, jamais au report. */
+export const BEFORE: Month = "0000-01";
+
 /**
  * Budget en vigueur pour un mois : la dernière ligne à cette date. Avant la première
  * ligne, on montre le premier budget défini, pour pouvoir juger un relevé plus ancien.
@@ -25,15 +28,15 @@ export function budgetChanges(lines: BudgetLine[], month: Month, amount: number,
     const next = addMonths(month, 1);
     if (!lines.some((l) => l.month === next)) changes.push({ month: next, amount: budgetFor(lines, next) });
     // Sans cette ligne, un premier budget « seulement ce mois » s'appliquerait aussi au passé.
-    if (!sorted.length || sorted[0].month > month) changes.push({ month: addMonths(month, -1), amount: sorted[0]?.amount ?? 0 });
+    if (!sorted.length || sorted[0].month >= month) changes.push({ month: BEFORE, amount: sorted[0]?.amount ?? 0 });
   }
   return changes;
 }
 
 /** Reste (ou dépassement) reporté des mois précédents, 12 mois au plus. */
 export function carryOver(lines: BudgetLine[], spentByMonth: Record<Month, number>, month: Month): number {
-  if (!lines.length) return 0;
-  const first = lines.reduce((m, l) => (l.month < m ? l.month : m), lines[0].month);
+  const first = lines.filter((l) => l.month !== BEFORE && l.amount > 0).map((l) => l.month).sort()[0];
+  if (!first) return 0;
   const limit = addMonths(month, -12);
   const from = first > limit ? first : limit;
   return sum(monthRange(from, addMonths(month, -1)).map((m) => budgetFor(lines, m) - (spentByMonth[m] ?? 0)));

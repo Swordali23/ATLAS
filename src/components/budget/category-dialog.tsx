@@ -3,7 +3,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { useCategories } from "@/components/category-picker";
-import { ICONS, IconTile } from "@/components/icon";
+import { ICON_LABELS, ICONS, IconTile } from "@/components/icon";
 import { SwitchRow } from "@/components/ui/basics";
 import { Dialog, DialogBody, DialogFooter, FormDialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ export function IconColorPicker({ icon, color, onIcon, onColor }: { icon: string
   return (
     <>
       <fieldset><legend className="mb-1.5 text-sm font-medium">Couleur</legend><div className="flex flex-wrap gap-1.5">{COLORS.map((c) => <button key={c} type="button" aria-label={COLOR_LABELS[c]} aria-pressed={c === color} title={COLOR_LABELS[c]} onClick={() => onColor(c)} className={cn("size-8 rounded-lg border-[3px] border-surface", c === color && "ring-2 ring-ink")} style={{ background: cssColor(c) }} />)}</div></fieldset>
-      <fieldset><legend className="mb-1.5 text-sm font-medium">Icône</legend><div className="grid max-h-40 grid-cols-[repeat(auto-fill,minmax(2.5rem,1fr))] gap-1 overflow-y-auto rounded-xl bg-sunken p-1.5">{PICKABLE.map((k) => { const I = ICONS[k]; return <button key={k} type="button" aria-label={k} aria-pressed={k === icon} onClick={() => onIcon(k)} className={cn("grid h-10 place-items-center rounded-lg [&_svg]:size-5", k === icon ? "bg-surface text-primary shadow-sm" : "text-muted hover:text-ink")}><I /></button>; })}</div></fieldset>
+      <fieldset><legend className="mb-1.5 text-sm font-medium">Icône</legend><div className="grid max-h-40 grid-cols-[repeat(auto-fill,minmax(2.5rem,1fr))] gap-1 overflow-y-auto rounded-xl bg-sunken p-1.5">{PICKABLE.map((k) => { const I = ICONS[k]; return <button key={k} type="button" aria-label={ICON_LABELS[k] ?? k} title={ICON_LABELS[k]} aria-pressed={k === icon} onClick={() => onIcon(k)} className={cn("grid h-10 place-items-center rounded-lg [&_svg]:size-5", k === icon ? "bg-surface text-primary shadow-sm" : "text-muted hover:text-ink")}><I /></button>; })}</div></fieldset>
     </>
   );
 }
@@ -52,11 +52,11 @@ function Form({ onOpenChange, category, kind, month }: { onOpenChange: (v: boole
   if (removing && category) return <RemoveCategory category={category} kind={kind} onClose={(done) => (done ? onOpenChange(false) : setRemoving(false))} count={all.find((c) => c.id === category.id)?.count ?? 0} />;
   return (
     <FormDialog open onOpenChange={onOpenChange} title={category ? "Modifier la catégorie" : kind === "expense" ? "Nouvelle catégorie" : "Nouvelle catégorie de revenu"} submitLabel={category ? "Enregistrer" : "Créer la catégorie"} onSubmit={submit} onDelete={category && !fixed ? () => setRemoving(true) : undefined}>
-      <div className="flex items-end gap-3"><IconTile icon={icon} color={color} size="lg" /><Field label="Nom" className="flex-1"><Input autoFocus={!category} value={name} disabled={fixed} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Nourriture, voyages, mariage…" /></Field></div>
+      <div className="flex items-end gap-3"><IconTile icon={icon} color={color} size="lg" /><Field label="Nom" className="flex-1"><Input autoFocus={!category} value={name} disabled={fixed} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder={kind === "expense" ? "Nourriture, voyages, mariage…" : "Pourboires, bourse, aide familiale…"} /></Field></div>
       {!category && kind === "expense" && month && <Field label="Budget par mois" optional><AmountInput value={amount} onValue={setAmount} placeholder="0" /></Field>}
       <IconColorPicker {...{ icon, color }} onIcon={setIcon} onColor={setColor} />
       {kind === "expense" && <SwitchRow label="Reporter le reste au mois suivant" hint="Utile pour les vacances ou les cadeaux : ce qui n’est pas dépensé s’accumule. Un dépassement est aussi reporté." checked={rollover} onChange={setRollover} />}
-      <SwitchRow label="Ne pas compter comme une dépense" hint="Pour l’argent que vous déplacez entre vos comptes ou mettez de côté." checked={isNeutral} onChange={setNeutral} />
+      <SwitchRow label={kind === "expense" ? "Ne pas compter comme une dépense" : "Ne pas compter comme un revenu"} hint="Pour l’argent que vous déplacez entre vos comptes ou mettez de côté." checked={isNeutral} onChange={setNeutral} />
     </FormDialog>
   );
 }

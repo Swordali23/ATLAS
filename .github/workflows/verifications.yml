@@ -1,0 +1,43 @@
+# À chaque proposition de changement : tests, puis premier lancement réel sous Windows et macOS.
+name: Vérifications
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm test
+      - run: npm run lint
+      - run: npm run typecheck
+  lancement:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, commande: "cmd //c Atlas.bat" }
+          - { os: macos-latest, commande: "./Atlas.command" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    env: { ATLAS_NO_OPEN: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Premier lancement, comme un double-clic
+        run: |
+          ${{ matrix.commande }} > lancement.log 2>&1 < /dev/null &
+          for i in $(seq 240); do
+            curl -sf http://127.0.0.1:3000/api/health && break
+            sleep 2
+          done
+          cat lancement.log
+          curl -sf http://127.0.0.1:3000/api/networth
+          curl -sf -o /dev/null http://127.0.0.1:3000/budget

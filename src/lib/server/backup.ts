@@ -76,6 +76,7 @@ export async function restore(input: unknown) {
   const b = input as Record<string, unknown>;
   const data: Dump | null = b.app === "atlas" && b.data ? (b.data as Dump) : Array.isArray(b.accounts) && Array.isArray(b.portfolios) ? fromLegacy(b) : null;
   if (!data) throw new ApiError("Ce fichier n’est pas une sauvegarde Atlas.");
+  if (Object.values(data).some((v) => v !== undefined && !Array.isArray(v))) throw new ApiError("Ce fichier de sauvegarde est abîmé.");
   const rows = TABLES.map((t) => [t, (data[t] ?? []).map((r) => clean(t, r))] as const);
   const copy = await safetyCopy();
   await prisma.$transaction(async (tx) => {

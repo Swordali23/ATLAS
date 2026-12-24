@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { formatCompact, formatMoney, formatMoneyRound, formatPrice } from "@/lib/money";
+import { formatCompact, formatMoney, formatMoneyRound, formatPrice, formatQuantity } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 const KEY = "atlas-privacy";
@@ -23,6 +23,7 @@ export function useMoney() {
     full: (n: number, currency?: string) => (hidden ? DOTS : formatMoney(n, currency)),
     round: (n: number, currency?: string) => (hidden ? DOTS : formatMoneyRound(n, currency)),
     compact: (n: number) => (hidden ? DOTS : formatCompact(n)),
+    quantity: (n: number) => (hidden ? DOTS : formatQuantity(n)),
     price: (n: number, currency?: string) => formatPrice(n, currency),
     hidden,
   }), [hidden]);

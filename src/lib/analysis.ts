@@ -1,4 +1,4 @@
-import { formatMoneyRound, formatPercent } from "@/lib/money";
+import { formatPercent } from "@/lib/money";
 import { normalize } from "@/lib/text";
 
 export interface Position { symbol: string; name: string; assetType: string; value: number }
@@ -55,7 +55,8 @@ export function diversification(positions: Position[], classCount: number): { sc
   return { score: parts.reduce((s, p) => s + p.points, 0), parts };
 }
 
-export interface Advice { id: string; tone: "warn" | "info" | "good"; title: string; text: string; href: string; action: string }
+/** `{montant}` dans le texte est remplacé par `amount` à l'écran, qui sait s'il doit être masqué. */
+export interface Advice { id: string; tone: "warn" | "info" | "good"; title: string; text: string; amount?: number; href: string; action: string }
 
 export interface AdviceInput {
   classes: Record<string, number>; positions: (Position & { portfolioType: string })[]; portfolioTypes: string[];
@@ -67,7 +68,7 @@ export function advice(i: AdviceInput): Advice[] {
   const out: Advice[] = [];
   const financial = Object.entries(i.classes).filter(([k]) => k !== "Immobilier").reduce((s, [, v]) => s + Math.max(0, v), 0);
   const months = i.monthlyExpense > 0 ? i.cash / i.monthlyExpense : null;
-  if (months !== null && months < 3) out.push({ id: "cash-low", tone: "warn", title: "Épargne de précaution à renforcer", text: `Vos liquidités couvrent ${months < 1 ? "moins d’un mois" : `${months.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} mois`} de dépenses. Un repère courant est de 3 à 6 mois, soit ${formatMoneyRound(i.monthlyExpense * 3)} au minimum.`, href: "/objectifs", action: "Créer un objectif" });
+  if (months !== null && months < 3) out.push({ id: "cash-low", tone: "warn", title: "Épargne de précaution à renforcer", text: `Vos liquidités couvrent ${months < 1 ? "moins d’un mois" : `${months.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} mois`} de dépenses. Un repère courant est de 3 à 6 mois, soit {montant} au minimum.`, amount: i.monthlyExpense * 3, href: "/objectifs", action: "Créer un objectif" });
   if (months !== null && months > 12 && i.cash > 15_000) out.push({ id: "cash-high", tone: "info", title: "Beaucoup d’argent qui dort", text: `Vos liquidités couvrent ${Math.round(months)} mois de dépenses. Au-delà de 6 mois, l’inflation grignote ce qui n’est pas placé.`, href: "/investissements", action: "Voir les investissements" });
   const crypto = i.classes["Crypto"] ?? 0;
   if (financial > 0 && crypto / financial > 0.2) out.push({ id: "crypto", tone: "warn", title: "Exposition crypto élevée", text: `Les cryptos pèsent ${formatPercent(crypto / financial, { digits: 0 })} de votre patrimoine financier. C’est la classe d’actifs la plus volatile.`, href: "/investissements", action: "Voir les positions" });
@@ -77,7 +78,7 @@ export function advice(i: AdviceInput): Advice[] {
   if (i.positions.some((p) => p.assetType === "stock") && !i.positions.some(isWorldFund)) out.push({ id: "world", tone: "info", title: "Pas de fonds mondial", text: "Un fonds indiciel monde répartit le risque sur plus de mille entreprises, avec des frais faibles.", href: "/investissements", action: "Ajouter une position" });
   if (!i.portfolioTypes.includes("PEA") && i.positions.some((p) => p.portfolioType === "CTO" && /\.(PA|AS|BR|DE|MI|MC|LS)$/.test(p.symbol))) out.push({ id: "pea", tone: "info", title: "Des titres européens hors PEA", text: "Certains de vos titres en compte-titres semblent éligibles au PEA, dont les gains sont exonérés d’impôt sur le revenu après 5 ans.", href: "/investissements", action: "Voir les portefeuilles" });
   if (i.positions.length > 0 && !i.portfolioTypes.includes("ASSURANCE_VIE")) out.push({ id: "av", tone: "info", title: "Pas d’assurance vie", text: "Son avantage fiscal dépend de l’ancienneté du contrat : l’ouvrir tôt, même avec peu, fait démarrer le compteur des 8 ans.", href: "/investissements", action: "Ajouter un contrat" });
-  if (!i.hasBudget && i.monthlyExpense > 0) out.push({ id: "budget", tone: "info", title: "Aucun budget défini", text: `Vous dépensez en moyenne ${formatMoneyRound(i.monthlyExpense)} par mois. Atlas peut proposer un budget à partir de vos habitudes.`, href: "/budget", action: "Définir mon budget" });
+  if (!i.hasBudget && i.monthlyExpense > 0) out.push({ id: "budget", tone: "info", title: "Aucun budget défini", text: "Vous dépensez en moyenne {montant} par mois. Atlas peut proposer un budget à partir de vos habitudes.", amount: i.monthlyExpense, href: "/budget", action: "Définir mon budget" });
   if (!out.length) out.push({ id: "ok", tone: "good", title: "Rien à signaler", text: "Vos repères sont tous au vert.", href: "/patrimoine", action: "Voir le patrimoine" });
   return out;
 }

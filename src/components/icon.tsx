@@ -17,6 +17,11 @@ export const ICONS: Record<string, LucideIcon> = {
   target: Target, vacation: Plane, education: GraduationCap, emergency: Shield, retire: Sunrise,
 };
 
+/** Noms lus par les lecteurs d'écran. */
+export const ICON_LABELS: Record<string, string> = {
+  tag: "Étiquette", home: "Maison", "shopping-cart": "Chariot", utensils: "Couverts", coffee: "Café", beer: "Bière", train: "Train", bus: "Bus", car: "Voiture", fuel: "Carburant", bike: "Vélo", plane: "Avion", palm: "Palmier", "shopping-bag": "Sac", shirt: "Vêtement", sofa: "Canapé", hammer: "Marteau", wrench: "Clé à molette", zap: "Électricité", wifi: "Internet", smartphone: "Téléphone", repeat: "Répétition", ticket: "Billet d’entrée", gamepad: "Jeu vidéo", music: "Musique", headphones: "Casque audio", book: "Livre", palette: "Peinture", party: "Fête", dumbbell: "Haltère", "heart-pulse": "Santé", stethoscope: "Médecin", pill: "Médicament", scissors: "Ciseaux", sparkles: "Étincelles", shield: "Bouclier", umbrella: "Parapluie", "graduation-cap": "Études", baby: "Bébé", "paw-print": "Patte", dog: "Chien", cat: "Chat", gift: "Cadeau", church: "Église", leaf: "Feuille", cigarette: "Cigarette", landmark: "Institution", "credit-card": "Carte bancaire", banknote: "Billet", coins: "Pièces", "piggy-bank": "Tirelire", "arrow-left-right": "Échange", briefcase: "Mallette", laptop: "Ordinateur", "hand-coins": "Main et pièces", undo: "Retour", key: "Clé", "trending-up": "Hausse", percent: "Pourcentage", store: "Boutique", wallet: "Portefeuille", star: "Étoile",
+};
+
 export function IconTile({ icon, color, size = "md", className }: { icon: string; color: string; size?: "sm" | "md" | "lg"; className?: string }) {
   const Icon = ICONS[icon] ?? Tag;
   const c = cssColor(color);

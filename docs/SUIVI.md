@@ -13,6 +13,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Objectifs, simulateurs (immobilier, épargne, retraite), recherche `Ctrl K`
 - Sauvegarde, restauration (ancienne version comprise), export CSV
 - Téléphone (mise en page), thème sombre, montants masqués
+- Deux relectures complètes (calculs, interface) : 33 défauts corrigés, chaque règle de calcul couverte par un test
 
 ## Limites connues
 
@@ -21,6 +22,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Dividendes futurs : estimation d'après les versements de l'an dernier.
 - La zone géographique d'un fonds est déduite de son nom.
 - Fiscalité de l'assurance vie : estimation indicative.
+- Virement entre deux comptes de devises différentes : à saisir en deux opérations.
 - Atlas ne répond qu'à l'ordinateur où il tourne : pas d'accès depuis le téléphone.
 
 ## Idées pour la suite

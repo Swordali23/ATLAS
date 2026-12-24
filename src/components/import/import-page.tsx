@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { CategoryPicker, useCategories } from "@/components/category-picker";
 import { IconTile } from "@/components/icon";
 import { Page } from "@/components/layout/page";
-import { Money } from "@/components/privacy";
+import { Money, useMoney } from "@/components/privacy";
 import { Badge, Card, CardHeader, Checkbox, Notice, Segmented, Skeleton, Tip } from "@/components/ui/basics";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/dialog";
@@ -16,7 +16,7 @@ import { AmountInput, Field, fromNumber, Input, Select, toNumber } from "@/compo
 import { api, errorMessage, refresh, save, useApi } from "@/lib/client";
 import { formatDay, formatDayShort, formatPeriod } from "@/lib/dates";
 import { closingBalance, merchantKey, readStatement, type Cell, type ColumnMapping, type Statement, type StatementRow } from "@/lib/import";
-import { formatMoney, round2, sum } from "@/lib/money";
+import { round2, sum } from "@/lib/money";
 import { plural } from "@/lib/text";
 import type { AccountDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
@@ -45,11 +45,17 @@ export function ImportPage() {
   const account = accountChoice || (accounts ? accounts.find((a) => a.type === "checking")?.id ?? accounts[0]?.id ?? NEW : "");
 
   /** Demande au serveur catégories et doublons pour ces lignes. */
-  const prepare = async (loaded: Loaded[], accountId: string) => {
+  const prepare = async (loaded: Loaded[], accountId: string, keep: Row[] = []) => {
     const all = loaded.flatMap((l) => l.statement.rows);
     if (!all.length) { setRows(null); return; }
     const info = await api<Pick<Row, "description" | "category" | "duplicate" | "similar">[] & { source: Row["guessed"] }[]>("POST", "/api/import/preview", { accountId: accountId === NEW ? null : accountId, rows: all.map(({ date, label, details, amount }) => ({ date, label, details, amount })) });
-    setRows(all.map((r, i) => ({ ...r, description: info[i].description, category: info[i].category, guessed: info[i].source, duplicate: info[i].duplicate, similar: info[i].similar, include: !info[i].duplicate && !info[i].similar })));
+    // Même relevé, autre compte : les corrections déjà faites restent.
+    const same = keep.length === all.length;
+    setRows(all.map((r, i) => {
+      const old = same ? keep[i] : undefined, auto = !info[i].duplicate && !info[i].similar;
+      const chosen = old && old.include !== (!old.duplicate && !old.similar);
+      return { ...r, description: old?.edited ? old.description : info[i].description, category: old?.edited ? old.category : info[i].category, edited: old?.edited, guessed: info[i].source, duplicate: info[i].duplicate, similar: info[i].similar, include: chosen ? old.include : auto };
+    }));
   };
 
   const run = async (fn: () => Promise<void>) => { setBusy(true); setError(null); try { await fn(); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); } };
@@ -71,7 +77,7 @@ export function ImportPage() {
     if (broken < 0) await prepare(loaded, account); else setRows(null);
   });
 
-  const changeAccount = (id: string) => { setAccount(id); if (files.length) void run(() => prepare(files, id)); };
+  const changeAccount = (id: string) => { setAccount(id); if (files.length) void run(() => prepare(files, id, rows ?? [])); };
   const reset = () => { setFiles([]); setRows(null); setMapping(null); setError(null); };
 
   const applyMapping = (m: ColumnMapping, headerIndex: number) => run(async () => {
@@ -91,6 +97,7 @@ export function ImportPage() {
   return (
     <Page title="Vérifier l’import" intro={files.map((f) => f.name).join(", ")} actions={<Button variant="secondary" onClick={reset}><ArrowLeft />Autre fichier</Button>}>
       {error && <Notice tone="bad" icon={CircleAlert}><span role="alert">{error}</span></Notice>}
+      {mapping !== null && files.length > 1 && <Field label="Fichier à corriger" className="max-w-sm"><Select value={String(mapping)} onChange={(v) => setMapping(Number(v))} options={files.map((l, i) => ({ value: String(i), label: l.name, hint: plural(l.statement.rows.length, "opération lue", "opérations lues") }))} /></Field>}
       {mapping !== null ? <MappingEditor key={mapping} file={files[mapping].name} table={files[mapping].table} statement={files[mapping].statement} busy={busy} onApply={applyMapping} onCancel={files[mapping].statement.rows.length ? () => setMapping(null) : undefined} />
         : !rows ? <Skeleton className="h-96 rounded-2xl" />
         : <Review {...{ rows, files, accounts: accounts ?? [], account, newName, setNewName, busy }} setRows={(fn) => setRows((r) => (r ? fn(r) : r))} onAccount={changeAccount} onColumns={() => setMapping(0)}
@@ -146,6 +153,7 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
   onAccount: (id: string) => void; onColumns: () => void; onImport: (balance: { mode: "add" | "keep" } | { mode: "set"; value: number }) => void;
 }) {
   const { find } = useCategories();
+  const m = useMoney();
   const [view, setView] = React.useState<View>("all");
   const [limit, setLimit] = React.useState(150);
   const isUnsorted = (r: Row) => r.include && r.category === "Autre";
@@ -193,12 +201,12 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
           <dl className="flex gap-8"><div><dt className="text-sm text-muted">Dépenses</dt><dd className="text-xl font-semibold"><Money value={spent} currency={currency} /></dd></div><div><dt className="text-sm text-muted">Revenus</dt><dd className="text-xl font-semibold"><Money value={earned} currency={currency} /></dd></div></dl>
         </div>
         <div className="mt-5 grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
-          <div className="space-y-4"><Field label="Compte"><Select value={account} onChange={onAccount} options={[...accounts.map((a) => ({ value: a.id, label: a.name, hint: formatMoney(a.balance, a.currency) })), { value: NEW, label: "Créer un nouveau compte" }]} /></Field>
+          <div className="space-y-4"><Field label="Compte"><Select value={account} onChange={onAccount} options={[...accounts.map((a) => ({ value: a.id, label: a.name, hint: m.full(a.balance, a.currency) })), { value: NEW, label: "Créer un nouveau compte" }]} /></Field>
             {account === NEW && <Field label="Nom du nouveau compte"><Input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={60} /></Field>}</div>
           <div className="space-y-4"><Field label="Solde du compte après l’import" hint={mode === "set" && closing !== null && exact === fromNumber(closing) ? "Solde lu dans votre relevé." : mode === "keep" ? (older ? "Ce relevé est plus ancien que vos dernières opérations : votre solde en tient sûrement déjà compte." : "À choisir si le solde affiché compte déjà ces opérations.") : undefined}>
             <Select<BalanceMode> value={mode} onChange={setMode} options={[
-              { value: "add", label: `Ajouter ces opérations : ${formatMoney(round2((current?.balance ?? 0) + total), currency)}` },
-              ...(current ? [{ value: "keep" as const, label: `Garder le solde actuel : ${formatMoney(current.balance, currency)}` }] : []),
+              { value: "add", label: `Ajouter ces opérations : ${m.full(round2((current?.balance ?? 0) + total), currency)}` },
+              ...(current ? [{ value: "keep" as const, label: `Garder le solde actuel : ${m.full(current.balance, currency)}` }] : []),
               { value: "set", label: "Indiquer le solde exact" }]} /></Field>
             {mode === "set" && <Field label="Solde exact"><AmountInput value={exact} onValue={setExact} placeholder="0,00" /></Field>}</div>
         </div>

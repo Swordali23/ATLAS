@@ -32,8 +32,10 @@ export function RecurringPage() {
   const active = data?.items.filter((i) => i.isActive) ?? [];
   const cost = (type: string) => sum(active.filter((i) => i.type === type).map((i) => monthlyCost(i.amount, i.frequency)));
   const out = cost("expense"), incoming = cost("income");
-  const act = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); toast.success(ok); } catch (e) { toast.error(errorMessage(e)); } };
-  const accept = (d: Detected) => act(() => save("POST", "/api/recurring", { accountId: d.accountId, type: d.type, amount: d.amount, description: d.description, category: d.category, frequency: d.frequency, startDate: d.nextDate, autoApply: false }), `${d.description} est suivi`);
+  const confirm = useConfirm();
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const act = async (fn: () => Promise<unknown>, ok: string, id = "") => { if (busy !== null) return; setBusy(id); try { await fn(); toast.success(ok); } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(null); } };
+  const accept = (d: Detected) => act(() => save("POST", "/api/recurring", { accountId: d.accountId, type: d.type, amount: d.amount, description: d.description, category: d.category, frequency: d.frequency, startDate: d.nextDate, autoApply: false }), `${d.description} est suivi`, d.key);
 
   return (
     <Page title="Abonnements et échéances" intro="Tout ce qui revient régulièrement : loyer, factures, salaire." actions={<Button onClick={() => setDialog({ open: true, item: null, draft: null })}><Plus />Ajouter</Button>}>
@@ -45,14 +47,14 @@ export function RecurringPage() {
             {incoming > 0 && <div><p className="text-sm text-muted">Il reste pour vivre et épargner</p><p className={cn("text-xl font-semibold", incoming < out && "text-bad")}>{m.round(incoming - out)}</p></div>}
           </Card>}
           {data.detected.length > 0 && <Card><CardHeader title={<span className="flex items-center gap-2"><Sparkles className="size-5 text-ochre" />Repérés dans vos opérations</span>} hint="Confirmez ceux que vous voulez suivre." />
-            <ul className="px-2 py-3">{data.detected.map((d) => <Line {...{ ...d, key: undefined }} key={d.key} wide right={<div className="flex gap-1"><Button size="sm" variant="soft" onClick={() => accept(d)}><Check />Suivre</Button><Button size="icon-sm" variant="ghost" aria-label={`Ignorer ${d.description}`} onClick={() => act(() => save("POST", "/api/recurring/dismiss", { key: d.key }), "Ignoré")}><X /></Button></div>}
+            <ul className="px-2 py-3">{data.detected.map((d) => <Line {...{ ...d, key: undefined }} key={d.key} wide right={<div className="flex gap-1"><Button size="sm" variant="soft" pending={busy === d.key} disabled={busy !== null} onClick={() => accept(d)}><Check />Suivre</Button><Button size="icon-sm" variant="ghost" aria-label={`Ignorer ${d.description}`} disabled={busy !== null} onClick={() => act(() => save("POST", "/api/recurring/dismiss", { key: d.key }), "Ignoré")}><X /></Button></div>}
               note={<>{d.count} fois, dernière le {formatDayShort(d.lastDate)}{d.previousAmount !== null && d.amount > d.previousAmount && <Badge tone="warn" className="ml-2"><ArrowUpRight />Était à {m.full(d.previousAmount)}</Badge>}</>} />)}</ul></Card>}
           {data.items.length > 0 ? <Card><CardHeader title="Suivis" hint="Classés par date." /><ul className="px-2 py-3">{data.items.map((i) => (
             <Line key={i.id} {...i} category={i.category ?? "Autre"} muted={!i.isActive} currency={i.account.currency} note={i.isActive ? <>{dueLabel(i.nextDue)}, {i.account.name}{!i.autoApply && " (rappel)"}</> : "En pause"} right={
               <Menu trigger={<Button variant="ghost" size="icon-sm" aria-label={`Actions pour ${i.description}`}><Ellipsis /></Button>}>
                 <MenuItem onSelect={() => setDialog({ open: true, item: i, draft: null })}><Pencil />Modifier</MenuItem>
                 <MenuItem onSelect={() => act(() => save("PATCH", `/api/recurring/${i.id}`, { isActive: !i.isActive }), i.isActive ? "Mis en pause" : "Réactivé")}>{i.isActive ? <Pause /> : <Play />}{i.isActive ? "Mettre en pause" : "Réactiver"}</MenuItem>
-                <MenuItem danger onSelect={() => act(() => save("DELETE", `/api/recurring/${i.id}`), "Supprimé")}><Trash2 />Supprimer</MenuItem></Menu>} />))}</ul></Card>
+                <MenuItem danger onSelect={() => confirm({ title: `Supprimer « ${i.description} » ?`, text: "Les opérations déjà enregistrées restent en place.", action: "Supprimer", run: async () => { await save("DELETE", `/api/recurring/${i.id}`); toast.success("Échéance supprimée"); } })}><Trash2 />Supprimer</MenuItem></Menu>} />))}</ul></Card>
             : !data.detected.length && <Card><Empty icon={Repeat} title="Rien de régulier pour l’instant" action={<Button onClick={() => setDialog({ open: true, item: null, draft: null })}><Plus />Ajouter une échéance</Button>}>Avec trois mois de relevés importés, Atlas repère tout seul vos abonnements, votre loyer et votre salaire.</Empty></Card>}
         </>
       )}

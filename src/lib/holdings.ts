@@ -37,6 +37,30 @@ export function revertOperation(p: Position | null, op: Operation & { realized: 
   return { quantity, averagePrice: Math.max(0, (p.quantity * p.averagePrice - op.quantity * op.price - op.fees) / quantity) };
 }
 
+type Recorded = Operation & { id: string; realized: number | null };
+
+/**
+ * Position une fois l'opération `id` retirée. `ops` est l'historique du titre dans l'ordre
+ * de saisie : on remonte à la position de départ, puis on rejoue tout sans cette opération.
+ * Les plus-values des ventes suivantes changent avec le prix de revient.
+ */
+export function removeOperation(p: Position | null, ops: Recorded[], id: string): { position: Position | null; realized: Map<string, number> } {
+  const realized = new Map<string, number>();
+  const target = ops.find((o) => o.id === id);
+  if (!target) return { position: p, realized };
+  let start: Position | null = p;
+  try { for (const o of [...ops].reverse()) start = revertOperation(start, o); }
+  // Position modifiée à la main entre-temps : on ne corrige que cette opération.
+  catch { return { position: revertOperation(p, target), realized }; }
+  for (const o of ops) {
+    if (o.id === id) continue;
+    const r = applyOperation(start, o);
+    start = r.position;
+    if (r.realized !== null && r.realized !== o.realized) realized.set(o.id, r.realized);
+  }
+  return { position: start, realized };
+}
+
 /** Fiscalité indicative d'une assurance vie : ancienneté et abattement après 8 ans. */
 export function lifeInsurance({ openedAt, paid, value, today, couple = false }: { openedAt: string; paid: number; value: number; today: string; couple?: boolean }) {
   const [y1, m1, d1] = openedAt.split("-").map(Number);

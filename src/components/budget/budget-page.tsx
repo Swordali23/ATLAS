@@ -2,6 +2,7 @@
 
 import { CalendarDays, CircleAlert, Ellipsis, List, Pencil, Plus, Repeat, SlidersHorizontal, Sparkles } from "lucide-react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 import { FlowBars, FLOW, Legend } from "@/components/charts";
@@ -14,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { AmountInput, Field, fromNumber, toNumber } from "@/components/ui/fields";
 import { Menu, MenuItem, Popover } from "@/components/ui/menu";
 import { errorMessage, save, useApi } from "@/lib/client";
-import { currentMonth, formatMonthName, monthEnd, monthStart } from "@/lib/dates";
+import { currentMonth, isValidMonth, formatMonthName, monthEnd, monthStart } from "@/lib/dates";
 import { plural } from "@/lib/text";
 import type { BudgetDto } from "@/lib/server/queries";
 import { cn } from "@/lib/utils";
@@ -24,7 +25,9 @@ import { CategoryDialog } from "./category-dialog";
 type Item = BudgetDto["items"][number];
 
 export function BudgetPage() {
-  const [month, setMonth] = React.useState(currentMonth);
+  const params = useSearchParams(), router = useRouter();
+  const asked = params.get("mois"), month = asked && isValidMonth(asked) ? asked : currentMonth();
+  const setMonth = (m: string) => router.replace(m === currentMonth() ? "/budget" : `/budget?mois=${m}`, { scroll: false });
   const { data, error, mutate } = useApi<BudgetDto>(`/api/budget?month=${month}`);
   const [allocate, setAllocate] = React.useState(false);
   const [category, setCategory] = React.useState<{ open: boolean; item: Item | null }>({ open: false, item: null });
@@ -32,7 +35,7 @@ export function BudgetPage() {
 
   const withBudget = data?.items.filter((c) => (c.budget > 0 || c.carry !== 0) && !c.isNeutral) ?? [];
   const without = data?.items.filter((c) => c.budget === 0 && c.carry === 0 && !c.isNeutral) ?? [];
-  const aside = data?.items.filter((c) => c.isNeutral && (c.name === "Épargne" || c.budget > 0)) ?? [];
+  const aside = data?.items.filter((c) => c.isNeutral && (c.slug === "Épargne" || c.budget > 0)) ?? [];
   const used = without.filter((c) => c.spent > 0).sort((a, b) => b.spent - a.spent);
   const idle = without.filter((c) => c.spent === 0);
 
@@ -106,6 +109,7 @@ function Envelope({ c, budget, onEdit, saving }: { c: Item; budget: BudgetDto; o
         <div className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-muted">
           {has && <span className="num">{m.round(c.spent)} sur</span>}
           <span className={has ? "-ml-2" : ""}><BudgetEditor c={c} month={budget.month} /></span>
+          {c.carry !== 0 && <span className="num">{m.round(c.budget)} {c.carry > 0 ? `+ ${m.round(c.carry)} reportés` : `− ${m.round(-c.carry)} dépassés avant`}</span>}
           {c.upcoming > 0 && <span>{m.round(c.upcoming)} encore prévus</span>}
         </div>
       </div>
@@ -136,7 +140,7 @@ function BudgetEditor({ c, month }: { c: Item; month: string }) {
         ? <button type="button" className="num rounded px-1 font-medium text-ink underline decoration-line-strong decoration-dotted underline-offset-4 hover:bg-primary-soft">{m.round(c.available)}</button>
         : <Button variant="link" size="inline" className="text-sm">Fixer un budget</Button>}>
       <form onSubmit={submit} className="space-y-3">
-        <Field label={`Budget ${c.name}`} hint={c.average > 0 ? `Vous y dépensez ${m.round(c.average)} par mois en moyenne.` : c.carry !== 0 ? `Plus ${m.full(c.carry)} reportés.` : undefined}><AmountInput autoFocus value={value} onValue={setValue} onFocus={(e) => e.target.select()} placeholder="0" /></Field>
+        <Field label={`Budget ${c.name}`} hint={[c.carry > 0 ? `Plus ${m.round(c.carry)} reportés des mois passés, soit ${m.round(c.available)} disponibles.` : c.carry < 0 ? `Moins ${m.round(-c.carry)} dépassés les mois passés, soit ${m.round(c.available)} disponibles.` : "", c.average > 0 ? `Vous y dépensez ${m.round(c.average)} par mois en moyenne.` : ""].filter(Boolean).join(" ") || undefined}><AmountInput autoFocus value={value} onValue={setValue} onFocus={(e) => e.target.select()} placeholder="0" /></Field>
         <Segmented size="sm" className="w-full" label="Portée" value={scope} onChange={setScope} options={[{ value: "from", label: "Chaque mois" }, { value: "only", label: "Ce mois seulement" }]} />
         <Button type="submit" className="w-full" pending={pending}>Enregistrer</Button>
       </form>

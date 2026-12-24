@@ -1,10 +1,11 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { budgetFor, budgetState, carryOver, daysLeft, monthProgress, suggestBudget } from "@/lib/budget";
-import { FALLBACK_CATEGORY } from "@/lib/categories";
+import { FALLBACK_CATEGORY, SAVINGS_CATEGORY } from "@/lib/categories";
 import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthStart, today, toDate, toDay, type Day, type Month } from "@/lib/dates";
 import { round2, sum } from "@/lib/money";
 import { byCategory, cumulative, monthlySeries, previousPeriod, topMerchants, totals, type ReportTx } from "@/lib/report";
+import { getRates } from "@/lib/server/market";
 import { prisma } from "@/lib/prisma";
 
 export const TX_INCLUDE = { account: { select: { name: true, color: true, currency: true } } } satisfies Prisma.TransactionInclude;
@@ -22,22 +23,30 @@ export async function listCategories() {
     prisma.transaction.groupBy({ by: ["category", "type"], _count: true }),
   ]);
   const n = new Map(counts.map((c) => [`${c.type}:${c.category}`, c._count]));
-  return categories.map((c) => ({ id: c.id, name: c.name, kind: c.kind as "expense" | "income", icon: c.icon, color: c.color, isNeutral: c.isNeutral, rollover: c.rollover, isArchived: c.isArchived, count: n.get(`${c.kind}:${c.name}`) ?? 0 }));
+  return categories.map((c) => ({ id: c.id, name: c.name, kind: c.kind as "expense" | "income", icon: c.icon, color: c.color, isNeutral: c.isNeutral, rollover: c.rollover, isArchived: c.isArchived, slug: c.slug, count: n.get(`${c.kind}:${c.name}`) ?? 0 }));
 }
 export type CategoryDto = Awaited<ReturnType<typeof listCategories>>[number];
 
 export async function neutralLookup() {
-  const set = new Set((await prisma.category.findMany({ where: { isNeutral: true } })).map((c) => `${c.kind}:${c.name}`));
-  return (category: string, type: string) => set.has(`${type}:${category}`);
+  const map = new Map((await prisma.category.findMany({ where: { isNeutral: true } })).map((c) => [`${c.kind}:${c.name}`, c.slug === SAVINGS_CATEGORY ? "savings" as const : true]));
+  return (category: string, type: string) => map.get(`${type}:${category}`) ?? false;
 }
 
+/** Valeur en euros d'un montant tenu dans la devise d'un compte. */
+export async function euroConverter() {
+  const rates = await getRates((await prisma.account.findMany({ distinct: ["currency"], select: { currency: true } })).map((a) => a.currency));
+  return (amount: number, currency: string) => (currency === "EUR" ? amount : round2(amount * (rates[currency] ?? 1)));
+}
+
+/** Opérations d'une période, en euros. */
 export async function loadTx(from: Day, to: Day, accountId?: string): Promise<ReportTx[]> {
+  const euros = await euroConverter();
   const rows = await prisma.transaction.findMany({
     where: { date: { gte: toDate(from), lte: toDate(to) }, ...(accountId && { accountId }) },
-    select: { id: true, date: true, type: true, amount: true, category: true, description: true },
+    select: { id: true, date: true, type: true, amount: true, category: true, description: true, account: { select: { currency: true } } },
     orderBy: { date: "asc" },
   });
-  return rows.map((r) => ({ ...r, date: toDay(r.date) }));
+  return rows.map(({ account, ...r }) => ({ ...r, amount: euros(r.amount, account.currency), date: toDay(r.date) }));
 }
 
 // ─── Budget du mois ──────────────────────────────────────────────────────────
@@ -45,10 +54,10 @@ export async function loadTx(from: Day, to: Day, accountId?: string): Promise<Re
 export async function getBudget(month: Month) {
   const now = today();
   const from = monthStart(addMonths(month, -12));
-  const [categories, txs, isNeutral, recurring] = await Promise.all([
+  const [categories, txs, isNeutral, recurring, euros] = await Promise.all([
     prisma.category.findMany({ where: { kind: "expense" }, include: { budgets: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     loadTx(from, monthEnd(month)), neutralLookup(),
-    prisma.recurringTransaction.findMany({ where: { isActive: true, type: "expense" } }),
+    prisma.recurringTransaction.findMany({ where: { isActive: true, type: "expense" }, include: { account: { select: { currency: true } } } }), euroConverter(),
   ]);
   const spent = new Map<string, Record<Month, number>>();
   for (const t of txs) {
@@ -70,9 +79,9 @@ export async function getBudget(month: Month) {
     const available = round2(budget + carry);
     const values = past.map((m) => history[m] ?? 0);
     // Déjà prévu d'ici la fin du mois (abonnements, loyer…).
-    const upcoming = sum(recurring.filter((r) => r.category === c.name && toDay(r.nextDue) > now && monthOf(toDay(r.nextDue)) === month).map((r) => r.amount));
+    const upcoming = sum(recurring.filter((r) => r.category === c.name && toDay(r.nextDue) > now && monthOf(toDay(r.nextDue)) === month).map((r) => euros(r.amount, r.account.currency)));
     return {
-      id: c.id, name: c.name, icon: c.icon, color: c.color, isNeutral: c.isNeutral, rollover: c.rollover, isArchived: c.isArchived,
+      id: c.id, name: c.name, slug: c.slug, icon: c.icon, color: c.color, isNeutral: c.isNeutral, rollover: c.rollover, isArchived: c.isArchived,
       budget, carry, available, spent: used, left: round2(available - used), upcoming, state: budget > 0 || carry !== 0 ? budgetState(used, available) : "none" as const,
       average: values.length ? round2(sum(values) / values.length) : 0, suggestion: suggestBudget(values),
     };

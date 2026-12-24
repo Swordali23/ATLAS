@@ -3,7 +3,7 @@ import { f, route, withDates } from "@/lib/server/api";
 import { prisma } from "@/lib/prisma";
 
 const schema = z.object({
-  accountId: f.id, type: z.enum(["income", "expense"]), amount: f.positive, description: f.text, category: f.text.nullable(),
+  accountId: f.id, type: z.enum(["income", "expense"]), amount: f.amount, description: f.text, category: f.text.nullable(),
   frequency: z.enum(["daily", "weekly", "biweekly", "monthly", "quarterly", "yearly"]), nextDue: f.day, startDate: f.day, isActive: z.boolean(), autoApply: z.boolean(), notes: f.longText.nullable(),
 }).partial();
 

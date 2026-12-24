@@ -13,7 +13,7 @@ import { Menu, MenuItem } from "@/components/ui/menu";
 import { useApi } from "@/lib/client";
 import { formatDay, formatDayShort, today } from "@/lib/dates";
 import { lifeInsurance } from "@/lib/holdings";
-import { formatPercent, formatPrice, formatQuantity, sum } from "@/lib/money";
+import { formatPercent, formatPrice, sum } from "@/lib/money";
 import { plural } from "@/lib/text";
 import type { HoldingDto, InvestmentsDto, PortfolioDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
@@ -96,7 +96,7 @@ function HoldingRow({ h, share, onOpen }: { h: HoldingDto; share: number; onOpen
   return (
     <li><button type="button" onClick={onOpen} className="flex w-full items-center gap-4 rounded-xl px-3 py-2.5 text-left hover:bg-sunken/60">
       <span className="min-w-0 flex-1"><span className="flex items-center gap-2"><span className="truncate font-medium">{h.name}</span>{hit && <Badge tone="warn"><BellRing />Alerte</Badge>}</span>
-        <span className="block truncate text-sm text-muted">{m.hidden ? "••••" : formatQuantity(h.quantity)} × {formatPrice(h.price, h.priceCurrency)}{h.changePercent !== null && <span className={cn("ml-1.5", h.changePercent >= 0 ? "text-good" : "text-bad")}>{formatPercent(h.changePercent, { sign: true })}</span>}{note && `, ${note.toLowerCase()}`}</span></span>
+        <span className="block truncate text-sm text-muted">{m.quantity(h.quantity)} × {formatPrice(h.price, h.priceCurrency)}{h.changePercent !== null && <span className={cn("ml-1.5", h.changePercent >= 0 ? "text-good" : "text-bad")}>{formatPercent(h.changePercent, { sign: true })}</span>}{note && `, ${note.toLowerCase()}`}</span></span>
       <Tip text="Cours sur 30 jours"><span className="hidden md:block"><Sparkline points={points} up={points.length > 1 && points[points.length - 1] >= points[0]} /></span></Tip>
       <span className="num hidden w-14 text-right text-sm text-muted sm:block" title="Part du portefeuille">{formatPercent(share, { digits: 0 })}</span>
       <span className="w-28 shrink-0 text-right"><Money value={h.value} className="block font-semibold" /><span className="text-sm"><Money value={h.gain} sign tone round /> <span className="text-muted">{formatPercent(h.gainPercent, { sign: true, digits: 0 })}</span></span></span>

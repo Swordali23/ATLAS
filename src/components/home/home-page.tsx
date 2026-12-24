@@ -28,10 +28,11 @@ export function HomePage() {
   const month = currentMonth();
   const { data: net, error, mutate } = useApi<NetWorthDto>("/api/networth");
   const { data: budget } = useApi<BudgetDto>(`/api/budget?month=${month}`);
-  const { data: recent } = useApi<Recent>("/api/transactions?size=6");
+  const { data: recent, error: listError, mutate: retryList } = useApi<Recent>("/api/transactions?size=6");
   const { data: accounts } = useApi<AccountDto[]>("/api/accounts");
   const names = React.useMemo(() => new Map(accounts?.map((a) => [a.id, a.name])), [accounts]);
   if (error && !net) return <Page title="Accueil"><Card><ErrorState error={error} retry={() => mutate()} /></Card></Page>;
+  if (listError && !recent) return <Page title="Accueil"><Card><ErrorState error={listError} retry={() => retryList()} /></Card></Page>;
   if (!net || !recent) return <Page title="Accueil"><Skeleton className="h-96 rounded-2xl" /><div className="grid gap-5 lg:grid-cols-2"><Skeleton className="h-64 rounded-2xl" /><Skeleton className="h-64 rounded-2xl" /></div></Page>;
   if (net.empty && !recent.total) return <Welcome />;
   return (
@@ -87,6 +88,7 @@ function Todo({ budget, recent, net }: { budget: BudgetDto | undefined; recent: 
   const { data: badges } = useApi<{ alerts: number; unsorted: number }>("/api/badges");
   const { data: imports } = useApi<{ periodEnd: string }[]>("/api/imports");
   const items: { icon: LucideIcon; text: string; href: string; tone?: "warn" }[] = [];
+  if (net.missingRates.length) items.push({ icon: CloudOff, text: `Taux de change inconnu pour ${net.missingRates.join(", ")} : ces montants sont comptés un pour un`, href: "/patrimoine" });
   if (net.offline) items.push({ icon: CloudOff, text: "Cours indisponibles : derniers prix connus utilisés", href: "/investissements" });
   if (badges?.alerts) items.push({ icon: BellRing, text: `${plural(badges.alerts, "alerte de prix atteinte", "alertes de prix atteintes")}`, href: "/investissements", tone: "warn" });
   for (const c of budget?.items.filter((x) => x.state === "over" && !x.isNeutral && x.budget > 0).slice(0, 2) ?? []) items.push({ icon: CircleAlert, text: `Budget ${c.name} dépassé`, href: "/budget", tone: "warn" });
@@ -103,12 +105,12 @@ function Todo({ budget, recent, net }: { budget: BudgetDto | undefined; recent: 
 }
 
 function Upcoming() {
-  const { data } = useApi<RecurringData>("/api/recurring");
+  const { data, error, mutate } = useApi<RecurringData>("/api/recurring");
   const { find } = useCategories();
   const soon = data?.items.filter((i) => i.isActive && i.nextDue <= addDays(today(), 31)).slice(0, 6) ?? [];
   return (
     <Card className="pb-3"><CardHeader title="Prochaines échéances"><Button asChild variant="link" size="inline"><Link href="/recurrents">Tout voir<ArrowRight /></Link></Button></CardHeader>
-      {soon.length ? <ul className="px-2 pt-2">{soon.map((i) => { const c = find(i.category ?? "Autre", i.type); return <li key={i.id} className="flex items-center gap-3 px-3 py-2"><IconTile icon={c?.icon ?? "repeat"} color={c?.color ?? "gray"} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{i.description}</span><span className="text-sm text-muted">{dueLabel(i.nextDue)}</span></span><Money value={i.type === "income" ? i.amount : -i.amount} sign currency={i.account.currency} className={cn("font-semibold", i.type === "income" && "text-good")} /></li>; })}</ul>
+      {error && !data ? <ErrorState error={error} retry={() => mutate()} /> : !data ? <Skeleton className="mx-5 mt-4 h-24" /> : soon.length ? <ul className="px-2 pt-2">{soon.map((i) => { const c = find(i.category ?? "Autre", i.type); return <li key={i.id} className="flex items-center gap-3 px-3 py-2"><IconTile icon={c?.icon ?? "repeat"} color={c?.color ?? "gray"} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{i.description}</span><span className="text-sm text-muted">{dueLabel(i.nextDue)}</span></span><Money value={i.type === "income" ? i.amount : -i.amount} sign currency={i.account.currency} className={cn("font-semibold", i.type === "income" && "text-good")} /></li>; })}</ul>
         : <p className="px-5 py-4 text-muted">{data?.detected.length ? <>{plural(data.detected.length, "abonnement repéré", "abonnements repérés")} dans vos opérations. <Link href="/recurrents" className="text-primary underline underline-offset-4">Les vérifier</Link></> : "Rien de prévu dans les 30 prochains jours."}</p>}
     </Card>
   );

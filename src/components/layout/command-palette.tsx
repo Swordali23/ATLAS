@@ -2,7 +2,7 @@
 
 import * as D from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
-import { FileUp, Plus, Search, Wallet } from "lucide-react";
+import { Download, FileUp, Plus, Search, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { useCategories } from "@/components/category-picker";
@@ -27,12 +27,17 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const close = (v: boolean) => { onOpenChange(v); if (!v) { setQ(""); setQuery(""); } };
   const go = (fn: () => void) => () => { close(false); fn(); };
   const pages = [...NAV.flatMap((g) => g.items), { href: "/reglages", label: "Réglages", icon: Search }].filter((p) => !q || normalize(p.label).includes(normalize(q)));
+  const actions = [
+    { id: "add", label: "Ajouter une opération", words: "nouvelle saisir depense revenu virement", icon: Plus, run: () => create() },
+    { id: "import", label: "Importer un relevé", words: "csv excel banque fichier", icon: FileUp, run: () => router.push("/import") },
+    { id: "backup", label: "Sauvegarder ou restaurer mes données", words: "sauvegarde copie export effacer", icon: Download, run: () => router.push("/reglages") },
+  ].filter((a) => !q || normalize(q).split(" ").every((w) => normalize(`${a.label} ${a.words}`).includes(w)));
   const r = query.length > 1 ? data : undefined;
   const item = "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 data-[selected=true]:bg-sunken [&_svg]:size-[18px] [&_svg]:text-muted";
   const group = "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-sm [&_[cmdk-group-heading]]:text-muted";
   return (
     <D.Root open={open} onOpenChange={close}><D.Portal>
-      <D.Overlay className="fixed inset-0 z-50 animate-fade bg-[#0b1413]/45" />
+      <D.Overlay className="fixed inset-0 z-50 animate-fade bg-overlay" />
       <D.Content aria-describedby={undefined} className="fixed inset-x-3 top-[10vh] z-50 mx-auto max-w-xl animate-in overflow-hidden rounded-2xl bg-surface shadow-pop outline-none">
         <D.Title className="sr-only">Rechercher</D.Title>
         <Command shouldFilter={false}>
@@ -44,7 +49,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             {r && r.categories.length > 0 && <Command.Group heading="Catégories" className={group}>{r.categories.map((c) => <Command.Item key={c.id} value={`c${c.id}`} onSelect={go(() => router.push(`/transactions?categorie=${encodeURIComponent(c.name)}&type=${c.kind}`))} className={item}><IconTile size="sm" icon={c.icon} color={c.color} />{c.name}</Command.Item>)}</Command.Group>}
             {r && r.holdings.length > 0 && <Command.Group heading="Placements" className={group}>{r.holdings.map((h) => <Command.Item key={h.id} value={`h${h.id}`} onSelect={go(() => router.push(`/investissements?titre=${h.id}`))} className={item}><span className="flex-1 truncate">{h.name}</span><span className="text-sm text-muted">{h.symbol}, {h.portfolio}</span></Command.Item>)}</Command.Group>}
             {r && r.accounts.length > 0 && <Command.Group heading="Comptes" className={group}>{r.accounts.map((a) => <Command.Item key={a.id} value={`a${a.id}`} onSelect={go(() => router.push(`/transactions?compte=${a.id}`))} className={item}><Wallet /><span className="flex-1 truncate">{a.name}</span><Money value={a.balance} currency={a.currency} /></Command.Item>)}</Command.Group>}
-            {!q && <Command.Group heading="Actions" className={group}><Command.Item value="add" onSelect={go(() => create())} className={item}><Plus />Ajouter une opération</Command.Item><Command.Item value="import" onSelect={go(() => router.push("/import"))} className={item}><FileUp />Importer un relevé</Command.Item></Command.Group>}
+            {actions.length > 0 && <Command.Group heading="Actions" className={group}>{actions.map((a) => <Command.Item key={a.id} value={a.id} onSelect={go(a.run)} className={item}><a.icon />{a.label}</Command.Item>)}</Command.Group>}
             {pages.length > 0 && <Command.Group heading="Pages" className={group}>{pages.map((p) => <Command.Item key={p.href} value={`p${p.href}`} onSelect={go(() => router.push(p.href))} className={item}><p.icon />{p.label}</Command.Item>)}</Command.Group>}
           </Command.List>
         </Command>

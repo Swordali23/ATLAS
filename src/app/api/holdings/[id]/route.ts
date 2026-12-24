@@ -2,8 +2,8 @@ import { route } from "@/lib/server/api";
 import { holdingSchema } from "@/lib/server/schemas";
 import { prisma } from "@/lib/prisma";
 
-export const PATCH = route(async ({ params, body }) => {
-  const data = await body(holdingSchema.omit({ portfolioId: true }).partial());
+export const PATCH = route(async ({ params, patch }) => {
+  const data = await patch(holdingSchema.omit({ portfolioId: true }));
   const old = await prisma.holding.findUniqueOrThrow({ where: { id: params.id } });
   // Autre titre : le dernier cours connu ne le concerne plus.
   const changed = data.symbol !== undefined && data.symbol !== old.symbol;

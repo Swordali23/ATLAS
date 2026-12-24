@@ -1,10 +1,10 @@
 import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthStart, type Day, type Month } from "@/lib/dates";
-import { SAVINGS_CATEGORY } from "@/lib/categories";
 import { cleanLabel, merchantKey } from "@/lib/import/labels";
 import { round2, sum } from "@/lib/money";
 
 export interface ReportTx { id: string; date: Day; type: string; amount: number; category: string; description: string }
-export interface NeutralLookup { (category: string, type: string): boolean }
+/** Catégorie hors dépenses et revenus ; « savings » pour l'argent mis de côté. */
+export interface NeutralLookup { (category: string, type: string): boolean | "savings" }
 
 export interface CategoryTotal { name: string; total: number; count: number; share: number }
 export interface MerchantTotal { key: string; name: string; total: number; count: number; category: string }
@@ -16,8 +16,9 @@ export function totals(txs: ReportTx[], isNeutral: NeutralLookup): Totals {
   let income = 0, expense = 0, saved = 0;
   for (const t of txs) {
     if (t.type === "transfer") continue;
-    if (isNeutral(t.category, t.type)) {
-      if (t.category === SAVINGS_CATEGORY) saved += t.type === "expense" ? t.amount : -t.amount;
+    const neutral = isNeutral(t.category, t.type);
+    if (neutral) {
+      if (neutral === "savings") saved += t.type === "expense" ? t.amount : -t.amount;
     } else if (t.type === "income") income += t.amount;
     else expense += t.amount;
   }

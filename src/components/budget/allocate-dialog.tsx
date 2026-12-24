@@ -22,7 +22,7 @@ export function AllocateDialog({ open, onOpenChange, budget }: { open: boolean; 
 
 function Form({ onOpenChange, budget }: { onOpenChange: (v: boolean) => void; budget: BudgetDto }) {
   const m = useMoney();
-  const items = budget.items.filter((c) => !c.isArchived && (!c.isNeutral || c.name === "Épargne"));
+  const items = budget.items.filter((c) => !c.isArchived && (!c.isNeutral || c.slug === "Épargne"));
   const first = budget.allocated === 0;
   const [income, setIncome] = React.useState(fromNumber(Math.round(Math.max(budget.income, budget.averageIncome)) || null));
   const [values, setValues] = React.useState<Record<string, string>>(() => Object.fromEntries(items.map((c) => [c.id, fromNumber((first ? c.suggestion : c.budget) || null)])));

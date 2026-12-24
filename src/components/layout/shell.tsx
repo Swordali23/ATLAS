@@ -52,7 +52,7 @@ function Frame({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement).closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu]");
+      const typing = (e.target as HTMLElement).closest("input, textarea, select, [contenteditable], [role=combobox]") || document.querySelector("[role=dialog], [role=menu], [role=listbox]");
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearch((s) => !s); }
       else if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "n") { e.preventDefault(); actions.create(); }
     };

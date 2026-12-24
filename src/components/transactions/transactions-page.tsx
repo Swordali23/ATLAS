@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/dialog";
 import { Input, Select } from "@/components/ui/fields";
 import { errorMessage, save, useApi } from "@/lib/client";
-import { currentMonth, formatDayHeading, formatPeriod, monthEnd, monthOf, monthStart } from "@/lib/dates";
+import { formatDayHeading, formatPeriod, monthEnd, monthOf, monthStart } from "@/lib/dates";
 import { sum } from "@/lib/money";
 import { plural } from "@/lib/text";
 import type { TxDto } from "@/lib/server/queries";
@@ -36,7 +36,12 @@ export function TransactionsPage() {
   const accountNames = React.useMemo(() => new Map(accounts?.map((a) => [a.id, a.name])), [accounts]);
 
   const f = { from: params.get("du") ?? "", to: params.get("au") ?? "", account: params.get("compte") ?? "", category: params.get("categorie") ?? "", type: params.get("type") ?? "", q: params.get("q") ?? "", batch: params.get("import") ?? "" };
-  const [text, setText] = React.useState(f.q);
+  // Saisie en cours. Si l'adresse change d'ailleurs (menu, Ctrl K, retour), c'est elle qui gagne.
+  const [draft, setDraft] = React.useState<string | null>(null);
+  const [sent, setSent] = React.useState(f.q);
+  const [seen, setSeen] = React.useState(f.q);
+  if (seen !== f.q) { setSeen(f.q); if (f.q !== sent) setDraft(null); }
+  const text = draft ?? f.q;
   const [size, setSize] = React.useState(PAGE);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
 
@@ -46,7 +51,7 @@ export function TransactionsPage() {
     setSelected(new Set()); setSize(PAGE);
     router.replace(next.size ? `${path}?${next}` : path, { scroll: false });
   }, [router, path, setSelected, setSize]);
-  React.useEffect(() => { const t = setTimeout(() => { if (text.trim() !== f.q) set({ q: text.trim() }); }, 250); return () => clearTimeout(t); }, [text, f.q, set]);
+  React.useEffect(() => { const q = draft?.trim(); if (q === undefined || q === f.q) return; const t = setTimeout(() => { setSent(q); set({ q }); }, 250); return () => clearTimeout(t); }, [draft, f.q, set]);
 
   const query = new URLSearchParams(Object.entries({ from: f.from, to: f.to, account: f.account, category: f.category, type: f.type, q: f.q, batch: f.batch, size: String(size) }).filter(([, v]) => v));
   const { data, error, mutate, isLoading } = useApi<Result>(`/api/transactions?${query}`);
@@ -67,22 +72,22 @@ export function TransactionsPage() {
     <Page title="Opérations" intro={data ? `${plural(data.total, "opération")}${f.from && f.to ? `, ${formatPeriod(f.from, f.to).toLowerCase()}` : ""}` : undefined}
       actions={<><Button asChild variant="secondary"><Link href="/import"><FileUp />Importer</Link></Button><Button onClick={() => create()} className="hidden sm:inline-flex"><Plus />Ajouter</Button></>}>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-52 flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><Input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Libellé, montant, note…" aria-label="Rechercher une opération" className="pl-9" /></div>
-        {month ? <MonthNav value={month} onChange={(m) => set({ du: monthStart(m), au: monthEnd(m) })} /> : <Button variant="secondary" onClick={() => set({ du: monthStart(currentMonth()), au: monthEnd(currentMonth()) })}>{f.from ? formatPeriod(f.from, f.to || f.from) : "Toutes les dates"}</Button>}
+        <div className="relative min-w-52 flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><Input type="search" value={text} onChange={(e) => setDraft(e.target.value)} placeholder="Libellé, montant, note…" aria-label="Rechercher une opération" className="pl-9" /></div>
+        <MonthNav value={month} label={f.from ? formatPeriod(f.from, f.to || f.from) : "Toutes les dates"} onChange={(m) => set({ du: monthStart(m), au: monthEnd(m) })} onAll={() => set({ du: "", au: "" })} />
         <Select label="Compte" className="w-auto min-w-36 max-w-52" value={f.account || "all"} onChange={(v) => set({ compte: v === "all" ? "" : v })} options={[{ value: "all", label: "Tous les comptes" }, ...(accounts ?? []).map((a) => ({ value: a.id, label: a.name }))]} />
         <Select label="Type" className="w-auto min-w-32" value={f.type || "all"} onChange={(v) => set({ type: v === "all" ? "" : v, categorie: "" })} options={[{ value: "all", label: "Tout" }, { value: "expense", label: "Dépenses" }, { value: "income", label: "Revenus" }, { value: "transfer", label: "Virements" }]} />
         <Select label="Catégorie" className="w-auto min-w-40 max-w-52" value={f.category || "all"} onChange={(v) => set({ categorie: v === "all" ? "" : v })} options={[{ value: "all", label: "Toutes les catégories" }, ...[...new Set([...(f.type === "income" ? [] : of("expense")), ...(f.type === "expense" ? [] : of("income"))].map((c) => c.name).concat(f.category || []))].map((n) => ({ value: n, label: n === "Autre" ? "Autre (à classer)" : n }))]} />
-        {filtered && <Button variant="ghost" onClick={() => { setText(""); set({ du: "", au: "", compte: "", categorie: "", type: "", q: "", import: "" }); }}><X />Effacer</Button>}
+        {filtered && <Button variant="ghost" onClick={() => { setDraft(null); set({ du: "", au: "", compte: "", categorie: "", type: "", q: "", import: "" }); }}><X />Effacer</Button>}
       </div>
       {f.batch && <Notice icon={ListFilter}>Vous voyez uniquement les opérations d’un import.</Notice>}
       {error && !data ? <Card><ErrorState error={error} retry={() => mutate()} /></Card> : !data ? <Skeleton className="h-[32rem] rounded-2xl" /> : !data.total ? (
         <Card>{filtered ? <Empty icon={Search} title="Aucune opération ne correspond">Essayez une autre période, ou retirez un filtre.</Empty> : <Empty icon={FileUp} title="Vos opérations apparaîtront ici" action={<><Button asChild><Link href="/import">Importer un relevé</Link></Button><Button variant="secondary" onClick={() => create()}>Saisir une opération</Button></>}>Importez le fichier CSV ou Excel de votre banque : Atlas reconnaît les colonnes et classe les dépenses.</Empty>}</Card>
       ) : (
         <Card className="overflow-clip" aria-busy={isLoading}>
-          <div className="sticky top-[53px] z-20 flex min-h-14 flex-wrap items-center gap-x-6 gap-y-2 border-b border-line bg-surface px-5 py-2.5 lg:top-0">
-            <Checkbox aria-label="Tout sélectionner" checked={selected.size === 0 ? false : selected.size === data.items.length ? true : "indeterminate"} onCheckedChange={() => setSelected(selected.size ? new Set() : new Set(data.items.map((t) => t.id)))} />
-            {selected.size ? (
-              <><span className="font-medium">{plural(selected.size, "sélectionnée")}</span><div className="ml-auto flex gap-2">{kind ? <CategoryPicker kind={kind} value="" onChange={recategorize} trigger={<Button size="sm" variant="soft"><Tag />Classer</Button>} /> : <span className="self-center text-sm text-muted">Pour classer, choisissez un seul type</span>}<Button size="sm" variant="secondary" className="text-bad" onClick={remove}><Trash2 />Supprimer</Button></div></>
+          <div className="sticky top-12 z-20 flex min-h-14 flex-wrap items-center gap-x-6 gap-y-2 border-b border-line bg-surface px-5 py-2.5 lg:top-0">
+            <Checkbox aria-label="Tout sélectionner" checked={picked.length === 0 ? false : picked.length === data.items.length ? true : "indeterminate"} onCheckedChange={() => setSelected(picked.length ? new Set() : new Set(data.items.map((t) => t.id)))} />
+            {picked.length ? (
+              <><span className="font-medium">{plural(picked.length, "sélectionnée")}</span><div className="ml-auto flex gap-2">{kind ? <CategoryPicker kind={kind} value="" onChange={recategorize} trigger={<Button size="sm" variant="soft"><Tag />Classer</Button>} /> : <span className="self-center text-sm text-muted">Pour classer, choisissez un seul type</span>}<Button size="sm" variant="secondary" className="text-bad" onClick={remove}><Trash2 />Supprimer</Button></div></>
             ) : (
               <dl className="flex flex-1 flex-wrap gap-x-6 text-sm">{[["Dépenses", data.totals.expense], ["Revenus", data.totals.income], ...(data.totals.saved ? [["Mis de côté", data.totals.saved]] : [])].map(([l, v]) => <div key={l} className="flex gap-1.5"><dt className="text-muted">{l}</dt><dd className="font-semibold"><Money value={v as number} /></dd></div>)}</dl>
             )}

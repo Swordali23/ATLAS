@@ -17,12 +17,12 @@ export const monthOf = (day: Day): Month => day.slice(0, 7);
 export const currentMonth = () => monthOf(today());
 
 export function isValidDay(day: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  if (!/^(19|20|21)\d{2}-\d{2}-\d{2}$/.test(day)) return false;
   const d = new Date(`${day}T00:00:00.000Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === day;
 }
 
-export const isValidMonth = (m: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+export const isValidMonth = (m: string) => /^(19|20|21)\d{2}-(0[1-9]|1[0-2])$/.test(m);
 
 export function addDays(day: Day, n: number): Day {
   const d = toDate(day);
