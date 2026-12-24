@@ -2,7 +2,7 @@
 
 import { ArrowDownRight, ArrowUpRight, CalendarRange, ChevronLeft, ChevronRight, CircleCheck, ClipboardCopy, FileUp, SlidersHorizontal, Tag } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import * as React from "react";
 import { useCategories } from "@/components/category-picker";
 import { ChartTable, FLOW, FlowBars, Legend, SpendCurve } from "@/components/charts";
@@ -14,7 +14,7 @@ import { Money, useMoney } from "@/components/privacy";
 import { Badge, Card, CardHeader, Empty, ErrorState, Meter, Notice, Skeleton } from "@/components/ui/basics";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/fields";
-import { useApi } from "@/lib/client";
+import { replaceUrl, useApi } from "@/lib/client";
 import { addMonths, currentMonth, formatDay, formatDayShort, formatMonth, formatPeriod, isValidDay, monthEnd, monthOf, monthStart, today } from "@/lib/dates";
 import { formatPercent, formatShare } from "@/lib/money";
 import { expensesSummary } from "@/lib/summary";
@@ -30,7 +30,6 @@ const PRESETS: { value: Preset; label: string }[] = [{ value: "month", label: "U
 
 export function ReportPage() {
   const params = useSearchParams();
-  const router = useRouter();
   const now = currentMonth();
   const day = (k: string, or: string) => { const v = params.get(k); return v && isValidDay(v) ? v : or; };
   const from = day("du", monthStart(now)), to = day("au", monthEnd(now));
@@ -40,7 +39,7 @@ export function ReportPage() {
   const range = (p: Preset): [string, string] | null => p === "month" ? [monthStart(now), monthEnd(now)] : p === "3m" ? [monthStart(addMonths(now, -2)), monthEnd(now)] : p === "6m" ? [monthStart(addMonths(now, -5)), monthEnd(now)] : p === "12m" ? [monthStart(addMonths(now, -11)), monthEnd(now)] : p === "year" ? [`${now.slice(0, 4)}-01-01`, `${now.slice(0, 4)}-12-31`] : null;
   const [custom, setCustom] = React.useState(false);
   const preset: Preset = custom ? "custom" : wholeMonth ? "month" : wholeYear ? "year" : PRESETS.find((p) => { const r = range(p.value); return r && r[0] === from && r[1] === to; })?.value ?? "custom";
-  const go = (du: string, au: string, compte = account) => router.replace(`/bilan?${new URLSearchParams({ du, au, ...(compte && { compte }) })}`, { scroll: false });
+  const go = (du: string, au: string, compte = account) => replaceUrl(`/bilan?${new URLSearchParams({ du, au, ...(compte && { compte }) })}`);
 
   const { data, error, mutate } = useApi<ReportDto>(from <= to ? `/api/report?from=${from}&to=${to}${account ? `&account=${account}` : ""}` : null);
   const { data: budget } = useApi<BudgetDto>(wholeMonth ? `/api/budget?month=${wholeMonth}` : null);

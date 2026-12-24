@@ -17,17 +17,31 @@ const coinOf = (symbol: string) => { const m = symbol.match(/^([A-Z0-9]+)-(EUR|U
 
 // ─── Cache mémoire ───────────────────────────────────────────────────────────
 
-interface Entry { at: number; ttl: number; value: unknown }
-const store = ((globalThis as unknown as { atlasMarket?: Map<string, Entry> }).atlasMarket ??= new Map<string, Entry>());
+interface Entry { at: number; ttl: number; value: unknown; failed: boolean }
+const memory = globalThis as unknown as { atlasMarket?: Map<string, Entry>; atlasFlying?: Map<string, Promise<unknown>> };
+const store = (memory.atlasMarket ??= new Map()), flying = (memory.atlasFlying ??= new Map());
 
-async function cached<T>(key: string, ttl: number, load: () => Promise<T | null>): Promise<T | null> {
+/** Heure limite avant d'afficher les derniers cours connus. La recherche continue, l'écran se met à jour ensuite. */
+export const soon = () => Date.now() + 500;
+/** Des cours sont en route. Pas après un échec : sans réseau, on le dit et on ne fait pas patienter. */
+export const refreshing = () => [...flying.keys()].some((k) => !store.get(k)?.failed);
+
+/** `until` : passé cette heure, rend la dernière valeur connue (ou rien) sans arrêter la recherche. */
+async function cached<T>(key: string, ttl: number, load: () => Promise<T | null>, until?: number): Promise<T | null> {
   const hit = store.get(key);
   if (hit && Date.now() - hit.at < hit.ttl) return hit.value as T | null;
-  const value = await load();
-  // Un échec garde la dernière bonne valeur et n'est retenté qu'après 30 secondes.
-  if (value === null) { store.set(key, { at: Date.now(), ttl: 30_000, value: hit?.value ?? null }); return (hit?.value as T) ?? null; }
-  store.set(key, { at: Date.now(), ttl, value });
-  return value;
+  const last = (hit?.value as T | undefined) ?? null;
+  // Deux écrans qui demandent la même chose partagent la même requête.
+  let search = flying.get(key) as Promise<T | null> | undefined;
+  if (!search) {
+    search = load().catch(() => null).then((value) => {
+      // Un échec garde la dernière bonne valeur et n'est retenté qu'après 30 secondes.
+      store.set(key, value === null ? { at: Date.now(), ttl: 30_000, value: last, failed: true } : { at: Date.now(), ttl, value, failed: false });
+      return value ?? last;
+    }).finally(() => flying.delete(key));
+    flying.set(key, search);
+  }
+  return until === undefined ? search : Promise.race([search, new Promise<T | null>((done) => setTimeout(() => done(last), Math.max(0, until - Date.now())))]);
 }
 
 async function getJson(url: string): Promise<unknown> {
@@ -72,11 +86,11 @@ async function yahooQuote(symbol: string): Promise<Quote | null> {
   };
 }
 
-async function coinQuotes(symbols: string[]): Promise<Record<string, Quote>> {
+async function coinQuotes(symbols: string[], until?: number): Promise<Record<string, Quote>> {
   const coins = symbols.map((s) => ({ s, coin: coinOf(s)! }));
   const ids = [...new Set(coins.map((c) => c.coin.id))].sort().join(",");
   const data = await cached(`coins:${ids}`, 60_000, async () =>
-    (await getJson(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=eur,usd&include_24hr_change=true`)) as Record<string, Record<string, number>> | null);
+    (await getJson(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=eur,usd&include_24hr_change=true`)) as Record<string, Record<string, number>> | null, until);
   const out: Record<string, Quote> = {};
   for (const { s, coin } of coins) {
     const cur = coin.currency.toLowerCase();
@@ -87,14 +101,17 @@ async function coinQuotes(symbols: string[]): Promise<Record<string, Quote>> {
 }
 
 /** Cours actuels. Un symbole absent du résultat n'a pas pu être récupéré. */
-export async function getQuotes(symbols: string[]): Promise<Record<string, Quote>> {
+export async function getQuotes(symbols: string[], until?: number): Promise<Record<string, Quote>> {
   const unique = [...new Set(symbols.map((s) => s.toUpperCase()))];
-  const crypto = unique.filter(coinOf);
-  const out = crypto.length ? await coinQuotes(crypto) : {};
-  await pool(unique.filter((s) => !out[s]), 6, async (s) => {
-    const q = await cached(`quote:${s}`, 60_000, () => yahooQuote(s));
+  const crypto = unique.filter(coinOf), out: Record<string, Quote> = {};
+  const yahoo = (list: string[]) => pool(list, until === undefined ? 6 : 20, async (s) => {
+    const q = await cached(`quote:${s}`, 60_000, () => yahooQuote(s), until);
     if (q) out[s] = q;
   });
+  await Promise.all([
+    yahoo(unique.filter((s) => !coinOf(s))),
+    crypto.length ? coinQuotes(crypto, until).then((found) => { Object.assign(out, found); return yahoo(crypto.filter((s) => !out[s])); }) : null,
+  ]);
   return out;
 }
 
@@ -104,28 +121,31 @@ async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>)
 }
 
 const known = new Map<string, number>();
+const rateOf = (c: string, until?: number) => cached(`fx:${c}`, 3_600_000, () => yahooQuote(`${c}EUR=X`), until);
 
 /** Valeur en euros d'une unité de chaque devise. Une devise absente du résultat n'a aucun taux connu. */
-export async function getRates(currencies: string[]): Promise<Record<string, number>> {
+export async function getRates(currencies: string[], until = soon()): Promise<Record<string, number>> {
   const rates: Record<string, number> = { EUR: 1 };
   const others = [...new Set(currencies.map((c) => c.toUpperCase()))].filter((c) => c !== "EUR" && /^[A-Z]{3}$/.test(c));
   if (!others.length) return rates;
   const fresh: [string, number][] = [];
   await pool(others, 4, async (c) => {
-    const q = await cached(`fx:${c}`, 3_600_000, () => yahooQuote(`${c}EUR=X`));
+    const q = await rateOf(c, until);
     if (q) { rates[c] = q.price; fresh.push([c, q.price]); }
   });
   // Dernier taux connu, pour les jours sans réseau.
   for (const [c, rate] of fresh) if (known.get(c) !== rate) { known.set(c, rate); await prisma.setting.upsert({ where: { key: `rate:${c}` }, update: { value: String(rate) }, create: { key: `rate:${c}`, value: String(rate) } }); }
   const absent = others.filter((c) => !rates[c]);
   if (absent.length) for (const s of await prisma.setting.findMany({ where: { key: { in: absent.map((c) => `rate:${c}`) } } })) rates[s.key.slice(5)] = Number(s.value);
+  // Devise jamais vue : mieux vaut attendre que compter un pour un.
+  await Promise.all(absent.filter((c) => !rates[c]).map(async (c) => { const q = await rateOf(c); if (q) rates[c] = q.price; }));
   return rates;
 }
 
 export const RANGES = { "1mo": "1d", "3mo": "1d", "6mo": "1d", "1y": "1d", "5y": "1wk", max: "1mo" } as const;
 export type Range = keyof typeof RANGES;
 
-export async function getHistory(symbol: string, range: Range): Promise<{ date: Day; close: number }[]> {
+export async function getHistory(symbol: string, range: Range, until?: number): Promise<{ date: Day; close: number }[]> {
   const s = symbol.toUpperCase();
   return (await cached(`history:${s}:${range}`, 3_600_000, async () => {
     const r = await chart(s, `interval=${RANGES[range]}&range=${range}`);
@@ -135,7 +155,7 @@ export async function getHistory(symbol: string, range: Range): Promise<{ date: 
     const offset = num(r.meta?.gmtoffset) ?? 0;
     const closes = r.indicators?.quote?.[0]?.close ?? [];
     return r.timestamp.flatMap((t, i) => { const c = num(closes[i]); return c === null ? [] : [{ date: toDay(new Date((t + offset) * 1000)), close: unit(c, currency).price }]; });
-  })) ?? [];
+  }, until)) ?? [];
 }
 
 /** Dividendes versés par action sur les douze derniers mois, dans la devise du titre. */

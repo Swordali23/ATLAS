@@ -2,7 +2,7 @@
 
 import { CalendarDays, CircleAlert, Ellipsis, List, Pencil, Plus, Repeat, SlidersHorizontal, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 import { FlowBars, FLOW, Legend } from "@/components/charts";
@@ -14,7 +14,7 @@ import { Badge, Card, CardHeader, Empty, ErrorState, Meter, Segmented, Skeleton,
 import { Button } from "@/components/ui/button";
 import { AmountInput, Field, fromNumber, toNumber } from "@/components/ui/fields";
 import { Menu, MenuItem, Popover } from "@/components/ui/menu";
-import { errorMessage, save, useApi } from "@/lib/client";
+import { errorMessage, save, replaceUrl, useApi } from "@/lib/client";
 import { currentMonth, isValidMonth, formatMonthName, monthEnd, monthStart } from "@/lib/dates";
 import { plural } from "@/lib/text";
 import type { BudgetDto } from "@/lib/server/queries";
@@ -25,9 +25,9 @@ import { CategoryDialog } from "./category-dialog";
 type Item = BudgetDto["items"][number];
 
 export function BudgetPage() {
-  const params = useSearchParams(), router = useRouter();
+  const params = useSearchParams();
   const asked = params.get("mois"), month = asked && isValidMonth(asked) ? asked : currentMonth();
-  const setMonth = (m: string) => router.replace(m === currentMonth() ? "/budget" : `/budget?mois=${m}`, { scroll: false });
+  const setMonth = (m: string) => replaceUrl(m === currentMonth() ? "/budget" : `/budget?mois=${m}`);
   const { data, error, mutate } = useApi<BudgetDto>(`/api/budget?month=${month}`);
   const [allocate, setAllocate] = React.useState(false);
   const [category, setCategory] = React.useState<{ open: boolean; item: Item | null }>({ open: false, item: null });

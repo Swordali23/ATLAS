@@ -2,7 +2,7 @@
 
 import { FileUp, ListFilter, Plus, Search, Tag, Trash2, X } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 import { CategoryPicker, useCategories } from "@/components/category-picker";
@@ -15,7 +15,7 @@ import { Card, CardHeader, Checkbox, Empty, ErrorState, Notice, Skeleton } from 
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/dialog";
 import { Input, Select } from "@/components/ui/fields";
-import { errorMessage, save, useApi } from "@/lib/client";
+import { errorMessage, save, replaceUrl, useApi } from "@/lib/client";
 import { formatDayHeading, formatMonth, formatPeriod, monthEnd, monthOf, monthStart } from "@/lib/dates";
 import { sum } from "@/lib/money";
 import { asSpending, type Trend } from "@/lib/report";
@@ -30,7 +30,6 @@ const PAGE = 100, MAX = 2000;
 
 export function TransactionsPage() {
   const params = useSearchParams();
-  const router = useRouter();
   const path = usePathname();
   const { create } = useTxEditor();
   const confirm = useConfirm();
@@ -52,8 +51,8 @@ export function TransactionsPage() {
     const next = new URLSearchParams(window.location.search);
     for (const [k, v] of Object.entries(changes)) if (v) next.set(k, v); else next.delete(k);
     setSelected(new Set()); setSize(PAGE);
-    router.replace(next.size ? `${path}?${next}` : path, { scroll: false });
-  }, [router, path, setSelected, setSize]);
+    replaceUrl(next.size ? `${path}?${next}` : path);
+  }, [path, setSelected, setSize]);
   React.useEffect(() => { const q = draft?.trim(); if (q === undefined || q === f.q) return; const t = setTimeout(() => { setSent(q); set({ q }); }, 250); return () => clearTimeout(t); }, [draft, f.q, set]);
 
   const query = new URLSearchParams(Object.entries({ from: f.from, to: f.to, account: f.account, category: f.category, type: f.type, q: f.q, batch: f.batch, size: String(size) }).filter(([, v]) => v));

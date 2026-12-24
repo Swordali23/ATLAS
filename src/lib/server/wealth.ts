@@ -2,21 +2,21 @@ import "server-only";
 import { addDays, addMonths, monthEnd, monthOf, monthRange, today, toDay, type Day, type Month } from "@/lib/dates";
 import { loanStatus, releasedOn } from "@/lib/loans";
 import { round2, sum } from "@/lib/money";
-import { getHistory, getQuotes, getRates } from "@/lib/server/market";
+import { getHistory, getQuotes, getRates, refreshing, soon } from "@/lib/server/market";
 import { prisma } from "@/lib/prisma";
 
 const isMarket = (h: { manualPrice: number | null }) => h.manualPrice === null;
 
 /** Portefeuilles valorisés en euros. Sans réseau, le dernier cours connu prend le relais. */
-export async function getInvestments() {
+export async function getInvestments(until = soon()) {
   const portfolios = await prisma.portfolio.findMany({
     where: { isArchived: false }, orderBy: { createdAt: "asc" },
     include: { holdings: { include: { alerts: true }, orderBy: { name: "asc" } }, assuranceVie: true, transactions: { orderBy: [{ date: "desc" }, { createdAt: "desc" }] } },
   });
   const holdings = portfolios.flatMap((p) => p.holdings);
   const symbols = [...new Set(holdings.filter(isMarket).map((h) => h.symbol))];
-  const quotes = await getQuotes(symbols);
-  const rates = await getRates([...holdings.map((h) => h.currency), ...Object.values(quotes).map((q) => q.currency), ...holdings.map((h) => h.lastCurrency ?? "EUR"), ...portfolios.map((p) => p.currency), ...portfolios.flatMap((p) => p.transactions.map((t) => t.currency))]);
+  const quotes = await getQuotes(symbols, until);
+  const rates = await getRates([...holdings.map((h) => h.currency), ...Object.values(quotes).map((q) => q.currency), ...holdings.map((h) => h.lastCurrency ?? "EUR"), ...portfolios.map((p) => p.currency), ...portfolios.flatMap((p) => p.transactions.map((t) => t.currency))], until);
   const missingRates = new Set<string>();
   const rate = (c: string) => { const r = rates[c.toUpperCase()]; if (r === undefined) { missingRates.add(c); return 1; } return r; };
 
@@ -67,7 +67,7 @@ export async function getInvestments() {
   return {
     portfolios: list, value, cost, gain: round2(value - cost), gainPercent: cost > 0 ? value / cost - 1 : 0, dayGain, dayPercent: value - dayGain > 0 ? dayGain / (value - dayGain) : 0,
     realized: sum(list.map((p) => p.realized)), dividends: sum(list.map((p) => p.dividends)),
-    offline: symbols.length > 0 && !symbols.some((s) => quotes[s]), missing: symbols.filter((s) => !quotes[s]), missingRates: [...missingRates], updatedAt: new Date().toISOString(),
+    offline: symbols.length > 0 && !symbols.some((s) => quotes[s]), missing: symbols.filter((s) => !quotes[s]), missingRates: [...missingRates], refreshing: refreshing(), updatedAt: new Date().toISOString(),
   };
 }
 export type InvestmentsDto = Awaited<ReturnType<typeof getInvestments>>;
@@ -110,9 +110,11 @@ export type RealEstateDto = Awaited<ReturnType<typeof listRealEstate>>[number];
 const CLASS_OF: Record<string, string> = { stock: "Actions et fonds", etf: "Actions et fonds", crypto: "Crypto", bond: "Obligations", other: "Autres placements" };
 
 export async function getNetWorth() {
-  const now = today();
-  const [investments, accounts, loans, estates] = await Promise.all([getInvestments(), listAccounts(), listLoans(), listRealEstate()]);
-  const rates = await getRates(accounts.map((a) => a.currency));
+  const now = today(), until = soon();
+  // Cours passés demandés tout de suite, en même temps que ceux du jour.
+  void prisma.holding.findMany({ where: { manualPrice: null }, distinct: ["symbol"], select: { symbol: true } }).then((list) => list.forEach((h) => void getHistory(h.symbol, "max", until)), () => {});
+  const [investments, accounts, loans, estates] = await Promise.all([getInvestments(until), listAccounts(), listLoans(), listRealEstate()]);
+  const rates = await getRates(accounts.map((a) => a.currency), until);
   const missingRates = [...new Set([...investments.missingRates, ...accounts.filter((a) => a.balance && rates[a.currency] === undefined).map((a) => a.currency)])];
   const cash = sum(accounts.map((a) => a.balance * (rates[a.currency] ?? 1)));
   // Un achat ou un crédit à venir ne compte pas encore.
@@ -131,10 +133,10 @@ export async function getNetWorth() {
 
   const current = { cash, investments: investments.value, realEstate, debts };
   const empty = !accounts.length && !investments.portfolios.length && !loans.length && !estates.length;
-  if (!empty && !investments.offline && !missingRates.length) await prisma.snapshot.upsert({ where: { day: now }, update: current, create: { day: now, ...current } });
+  if (!empty && !investments.offline && !investments.refreshing && !missingRates.length) await prisma.snapshot.upsert({ where: { day: now }, update: current, create: { day: now, ...current } });
   const net = round2(cash + investments.value + realEstate - debts);
-  const history = empty ? [] : await getHistoryPoints(now, investments, accounts, loans, rates, current);
-  return { ...current, net, gross: round2(net + debts), classes, history, empty, offline: investments.offline, missingRates };
+  const history = empty ? [] : await getHistoryPoints(now, investments, accounts, loans, rates, current, until);
+  return { ...current, net, gross: round2(net + debts), classes, history, empty, offline: investments.offline, missingRates, refreshing: refreshing() };
 }
 export type NetWorthDto = Awaited<ReturnType<typeof getNetWorth>>;
 
@@ -144,7 +146,7 @@ export interface HistoryPoint { month: Month; cash: number; investments: number;
  * Patrimoine à chaque fin de mois. Un relevé pris ce mois-là par Atlas fait foi ; sinon on
  * remonte le temps depuis aujourd'hui (opérations, cours passés, tableaux d'amortissement).
  */
-async function getHistoryPoints(now: Day, inv: InvestmentsDto, accounts: AccountDto[], loans: LoanDto[], rates: Record<string, number>, current: { cash: number; investments: number; realEstate: number; debts: number }): Promise<HistoryPoint[]> {
+async function getHistoryPoints(now: Day, inv: InvestmentsDto, accounts: AccountDto[], loans: LoanDto[], rates: Record<string, number>, current: { cash: number; investments: number; realEstate: number; debts: number }, until: number): Promise<HistoryPoint[]> {
   const [txs, estates, snapshots, operations, added] = await Promise.all([
     prisma.transaction.findMany({ select: { type: true, amount: true, date: true, accountId: true, toAccountId: true, createdAt: true }, orderBy: { date: "asc" } }),
     prisma.realEstate.findMany(), prisma.snapshot.findMany({ orderBy: { day: "asc" } }),
@@ -164,11 +166,11 @@ async function getHistoryPoints(now: Day, inv: InvestmentsDto, accounts: Account
   const insured = new Set(inv.portfolios.filter((p) => p.assuranceVie && p.assuranceVie.valeurRachat > 0).map((p) => p.id));
   const sold = new Map<string, typeof operations>();
   for (const o of operations) { const k = `${o.portfolioId}|${o.symbol}`; if (!held.has(k) && !insured.has(o.portfolioId) && (o.type === "buy" || o.type === "sell")) sold.set(k, [...(sold.get(k) ?? []), o]); }
-  const opRates = sold.size ? await getRates([...sold.values()].flat().map((o) => o.currency)) : {};
+  const opRates = sold.size ? await getRates([...sold.values()].flat().map((o) => o.currency), until) : {};
   const past = new Map<string, Record<Month, number>>();
   if (months.length > 1) await Promise.all([...new Set([...holdings.filter((h) => h.source !== "manual").map((h) => h.symbol), ...[...sold.values()].filter((l) => l.every((o) => o.manualPrice === null)).map((l) => l[0].symbol)])].map(async (s) => {
     const byMonth: Record<Month, number> = {};
-    for (const p of await getHistory(s, "max")) byMonth[monthOf(p.date)] = p.close;
+    for (const p of await getHistory(s, "max", until)) byMonth[monthOf(p.date)] = p.close;
     past.set(s, byMonth);
   }));
   // Une photo fait foi si elle date de la fin du mois et si rien d'antérieur n'a été ajouté depuis.
