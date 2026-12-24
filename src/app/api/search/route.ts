@@ -16,7 +16,7 @@ export const GET = route(async ({ query }) => {
     prisma.account.findMany({ where: { isArchived: false } }), prisma.category.findMany({ where: { isArchived: false } }),
   ]);
   return {
-    transactions: txs.filter((t) => match(`${t.description} ${t.rawLabel ?? ""} ${t.notes ?? ""}`) || (amount !== null && Math.abs(t.amount - Math.abs(amount)) < 0.005)).slice(0, 8).map(serializeTx),
+    transactions: txs.filter((t) => match(`${t.description} ${t.rawLabel ?? ""} ${t.notes ?? ""}`) || (amount !== null && [t.amount, t.splitTotal].some((v) => v !== null && Math.abs(v - Math.abs(amount)) < 0.005))).slice(0, 8).map(serializeTx),
     holdings: holdings.filter((h) => match(`${h.name} ${h.symbol}`)).slice(0, 5).map((h) => ({ id: h.id, name: h.name, symbol: h.symbol, portfolio: h.portfolio.name, portfolioId: h.portfolioId })),
     accounts: accounts.filter((a) => match(`${a.name} ${a.institution ?? ""}`)).slice(0, 5).map((a) => ({ id: a.id, name: a.name, balance: a.balance, currency: a.currency })),
     categories: categories.filter((c) => match(c.name)).slice(0, 5).map((c) => ({ id: c.id, name: c.name, kind: c.kind, icon: c.icon, color: c.color })),

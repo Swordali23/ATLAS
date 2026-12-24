@@ -9,30 +9,31 @@ import { ErrorState, Skeleton } from "@/components/ui/basics";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, FormDialog } from "@/components/ui/dialog";
 import { AmountInput, Field, fromNumber, toNumber } from "@/components/ui/fields";
-import { save, useApi } from "@/lib/client";
+import { api, save } from "@/lib/client";
 import { round2, sum } from "@/lib/money";
 import { plural } from "@/lib/text";
 import type { TxDto } from "@/lib/server/queries";
 import { cn } from "@/lib/utils";
 
-interface Split { total: number; currency: string; kind: "expense" | "income"; parts: { category: string; amount: number }[] }
+interface Split { total: number; currency: string; kind: "expense" | "income"; parts: { id: string; category: string; amount: number }[] }
 
 /** Un paiement, plusieurs catégories : un ticket avec des courses et des vêtements, par exemple. */
 export function SplitDialog({ tx, onOpenChange }: { tx: TxDto; onOpenChange: (v: boolean) => void }) {
-  // Lu une seule fois : une répartition gardée d'avant ne doit pas servir de départ, et la partie ouverte peut disparaître à l'enregistrement.
+  // Lecture directe, sans `useApi` : une répartition gardée en mémoire serait périmée et écraserait la bonne.
   const [ready, setReady] = React.useState<Split | null>(null);
-  const { data, error, isValidating, mutate } = useApi<Split>(ready ? null : `/api/transactions/${tx.id}/split`);
-  if (!ready && data && !isValidating) setReady(data);
+  const [error, setError] = React.useState<Error | null>(null);
+  const read = React.useCallback(() => api<Split>("GET", `/api/transactions/${tx.id}/split`).then(setReady, setError), [tx.id]);
+  React.useEffect(() => { void read(); }, [read]);
   if (ready) return <Form tx={tx} split={ready} onOpenChange={onOpenChange} />;
-  return <Dialog open onOpenChange={onOpenChange} title="Répartir le paiement"><DialogBody>{error && !isValidating ? <ErrorState error={error} retry={() => void mutate()} /> : <Skeleton className="h-40 rounded-xl" />}</DialogBody></Dialog>;
+  return <Dialog open onOpenChange={onOpenChange} title="Répartir le paiement"><DialogBody>{error ? <ErrorState error={error} retry={() => { setError(null); void read(); }} /> : <Skeleton className="h-40 rounded-xl" />}</DialogBody></Dialog>;
 }
 
 function Form({ tx, split: { total, currency, kind, parts }, onOpenChange }: { tx: TxDto; split: Split; onOpenChange: (v: boolean) => void }) {
   const m = useMoney();
   const next = React.useRef(0);
-  const row = (category = "", amount = "") => ({ id: next.current++, category, amount });
+  const row = (category = "", amount = "") => ({ id: next.current++, part: undefined as string | undefined, category, amount });
   const [main, setMain] = React.useState(parts[0].category);
-  const [others, setOthers] = React.useState(() => (parts.length > 1 ? parts.slice(1).map((p, i) => ({ id: -1 - i, category: p.category, amount: fromNumber(p.amount) })) : [{ id: -1, category: "", amount: "" }]));
+  const [others, setOthers] = React.useState(() => (parts.length > 1 ? parts.slice(1).map((p, i) => ({ id: -1 - i, part: p.id as string | undefined, category: p.category, amount: fromNumber(p.amount) })) : [{ id: -1, part: undefined, category: "", amount: "" }]));
   const [tried, setTried] = React.useState(false);
   const set = (id: number, change: { category?: string; amount?: string }) => setOthers((l) => l.map((o) => (o.id === id ? { ...o, ...change } : o)));
 
@@ -47,7 +48,7 @@ function Form({ tx, split: { total, currency, kind, parts }, onOpenChange }: { t
     if (filled.some(missing)) throw new Error("Choisissez une catégorie et un montant pour chaque partie.");
     if (problem) throw new Error(problem);
     if (!filled.length && parts.length < 2) throw new Error("Ajoutez au moins une partie avec son montant.");
-    await save("PUT", `/api/transactions/${tx.id}/split`, { parts: [{ category: main, amount: rest }, ...filled.map((o) => ({ category: o.category, amount: round2(toNumber(o.amount)!) }))] });
+    await save("PUT", `/api/transactions/${tx.id}/split`, { parts: [{ id: parts[0].id, category: main, amount: rest }, ...filled.map((o) => ({ id: o.part, category: o.category, amount: round2(toNumber(o.amount)!) }))] });
     toast.success(filled.length ? `Paiement réparti en ${plural(filled.length + 1, "catégorie")}` : "Le paiement est de nouveau d’un seul bloc");
   };
 

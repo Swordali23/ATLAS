@@ -11,30 +11,39 @@ async function partsOf(tx: Tx, id: string) {
   if (!one) throw notFound("Opération");
   if (one.type === "transfer" || one.refund) throw new ApiError("Seuls une dépense ou un revenu se répartissent entre plusieurs catégories.");
   const parts = one.splitId ? await tx.transaction.findMany({ where: { splitId: one.splitId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }) : [one];
+  if (parts.some((p) => p.refund)) throw new ApiError("Une partie de ce paiement est un remboursement. Classez-la d’abord dans une catégorie de revenu.");
   return { one, parts, total: sum(parts.map((p) => p.amount)) };
 }
 
 export const GET = route(async ({ params }) => {
   const { one, parts, total } = await partsOf(prisma, params.id);
-  return { total, currency: one.account.currency, kind: one.type as "expense" | "income", parts: parts.map((p) => ({ category: p.category, amount: p.amount })) };
+  return { total, currency: one.account.currency, kind: one.type as "expense" | "income", parts: parts.map((p) => ({ id: p.id, category: p.category, amount: p.amount })) };
 });
 
 /** Répartit un paiement. Le total ne change pas, donc le solde du compte non plus. Une seule partie : la répartition est défaite. */
 export const PUT = route(async ({ params, body }) => {
-  const input = await body(z.object({ parts: z.array(z.object({ category: f.text, amount: f.amount })).min(1).max(20) }));
+  const input = await body(z.object({ parts: z.array(z.object({ id: f.id.optional(), category: f.text, amount: f.amount })).min(1).max(20) }));
   return prisma.$transaction(async (tx) => {
     const { one, parts: old, total } = await partsOf(tx, params.id);
-    const wanted = new Map<string, number>();
-    for (const p of input.parts) wanted.set(p.category, round2((wanted.get(p.category) ?? 0) + p.amount));
-    const parts = [...wanted].map(([category, amount]) => ({ category, amount }));
-    if (sum(parts.map((p) => p.amount)) !== total) throw new ApiError("La somme des parties doit être égale au montant payé.");
+    const parts = input.parts.map((p, i) => ({ ...p, amount: round2(p.amount), id: p.id ?? (i ? undefined : old[0].id) }));
     if (parts.some((p) => p.amount <= 0)) throw new ApiError("Chaque partie doit avoir un montant.");
-    if ((await tx.category.count({ where: { kind: one.type, name: { in: parts.map((p) => p.category) } } })) !== parts.length) throw new ApiError("Une de ces catégories n’existe plus.", 404);
-    const [first] = old, split = parts.length > 1;
-    const mark = { splitId: split ? one.splitId ?? randomUUID() : null, splitTotal: split ? first.splitTotal ?? total : null };
-    await tx.transaction.deleteMany({ where: { id: { in: old.slice(1).map((p) => p.id) } } });
-    await tx.transaction.update({ where: { id: first.id }, data: { ...parts[0], ...mark } });
-    await tx.transaction.createMany({ data: parts.slice(1).map((p, i) => ({ ...p, ...mark, accountId: first.accountId, type: first.type, description: first.description, rawLabel: first.rawLabel, date: first.date, importBatchId: first.importBatchId, createdAt: new Date(first.createdAt.getTime() + i + 1) })) }); // l'ordre de saisie est gardé
+    if (sum(parts.map((p) => p.amount)) !== total) throw new ApiError("La somme des parties doit être égale au montant payé.");
+    const names = new Set(parts.map((p) => p.category)), kept = new Set(parts.flatMap((p) => p.id ?? []));
+    if (names.size < parts.length) throw new ApiError("Une catégorie est choisie deux fois : réunissez les deux montants.");
+    if (kept.size < parts.filter((p) => p.id).length || [...kept].some((id) => !old.some((o) => o.id === id))) throw new ApiError("Cette répartition a changé entre-temps. Rouvrez-la.", 409);
+    if ((await tx.category.count({ where: { kind: one.type, name: { in: [...names] } } })) !== parts.length) throw new ApiError("Une de ces catégories n’existe plus.", 404);
+    // Les parties gardées le sont avec leur note et leur libellé ; la note d'une partie retirée passe à la première.
+    const first = old.find((o) => o.id === parts[0].id) ?? old[0], gone = old.filter((o) => !kept.has(o.id));
+    const paid = first.splitTotal ?? total, split = parts.length > 1;
+    // Une partie sortie du paiement entre-temps : on retient encore le montant du relevé, pour le reconnaître.
+    const mark = { splitId: split ? one.splitId ?? randomUUID() : null, splitTotal: split || (first.rawLabel && paid !== total) ? paid : null };
+    await tx.transaction.deleteMany({ where: { id: { in: gone.map((p) => p.id) } } });
+    const last = Math.max(...old.map((o) => o.createdAt.getTime()));
+    for (const [i, { id, category, amount }] of parts.entries()) {
+      if (id) await tx.transaction.update({ where: { id }, data: { category, amount, ...mark, ...(id === first.id && gone.length && { notes: [first.notes, ...gone.map((g) => g.notes)].filter(Boolean).join("\n") || null }) } });
+      // Créées dans l'ordre de saisie, pour le retrouver.
+      else await tx.transaction.create({ data: { category, amount, ...mark, accountId: first.accountId, type: first.type, description: first.description, rawLabel: first.rawLabel, date: first.date, importBatchId: first.importBatchId, createdAt: new Date(last + i) } });
+    }
     return { parts: parts.length };
   });
 });
