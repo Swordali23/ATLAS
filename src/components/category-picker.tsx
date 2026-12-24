@@ -40,7 +40,7 @@ export function CategoryPicker({ kind, value, onChange, trigger, className, comp
     <Popover open={open} onOpenChange={(v) => { setOpen(v); if (!v) setQ(""); }} className="w-72 p-0" trigger={trigger ?? (
       <button type="button" aria-label={`Catégorie : ${value || "à choisir"}`} className={cn(compact
         ? "flex max-w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm hover:bg-sunken"
-        : "flex h-10 w-full items-center gap-2 rounded-lg border border-line-strong/60 bg-surface px-2 text-left hover:border-line-strong", className)}>
+        : "flex h-10 w-full items-center gap-2 rounded-lg border border-line-strong/60 bg-surface pl-2 pr-3 text-left hover:border-line-strong", !current && "pl-3", className)}>
         {current && <IconTile icon={current.icon} color={current.color} size="sm" />}
         <span className={cn("truncate", !value && "text-muted")}>{value || "Choisir une catégorie"}</span>
         <ChevronDown className="ml-auto size-4 shrink-0 text-muted" />

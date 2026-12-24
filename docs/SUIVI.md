@@ -12,6 +12,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Résumé des dépenses à copier dans Claude (avec ou sans les montants)
 - Patrimoine : comptes, immobilier, crédits, rapport PDF
 - Investissements : cours, opérations, dividendes, alertes, analyse, assurance vie, résumé à copier dans Claude (avec ou sans les montants)
+- Opérations : évolution mois par mois d'une catégorie ou d'un commerçant, liste qui se prolonge en défilant (essayée avec 10 000 opérations)
 - Solde prévu à 30 jours par compte courant, d'après les échéances suivies, avec alerte de découvert
 - Courbe du patrimoine net sur l'Accueil, courbe de la valeur des placements
 - Objectifs, simulateurs (immobilier, épargne, retraite), recherche `Ctrl K`

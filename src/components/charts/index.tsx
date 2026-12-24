@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ComposedChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatDay, formatDayShort, formatMonth, formatMonthShort } from "@/lib/dates";
 import { useMoney } from "@/components/privacy";
 import { cn } from "@/lib/utils";
@@ -196,22 +196,23 @@ export function ProjectionChart({ data, labelOf, target, height = 280 }: { data:
         }} />
         <Area dataKey="paid" stackId="p" stroke="var(--surface)" strokeWidth={2} fill="var(--stratum-3)" fillOpacity={1} isAnimationActive={false} activeDot={false} />
         <Area dataKey="growth" stackId="p" stroke="var(--surface)" strokeWidth={2} fill="var(--stratum-1)" fillOpacity={1} isAnimationActive={false} activeDot={false} />
-        {target ? <ReferenceLine y={target} ifOverflow="extendDomain" stroke="var(--muted)" strokeWidth={1.5} strokeDasharray="6 4" label={{ value: `Objectif ${m.round(target)}`, position: "insideTopLeft", fill: "var(--muted)", fontSize: 12, dy: -16 }} /> : null}
+        {target ? <ReferenceLine y={target} ifOverflow="extendDomain" stroke="var(--ochre)" strokeWidth={2} strokeDasharray="6 4" /> : null}
       </ComposedChart>
     </Frame>
   );
 }
 
-export function MonthBars({ data, height = 180, color = "var(--stratum-2)", name }: { data: { month: string; amount: number }[]; height?: number; color?: string; name: string }) {
+export function MonthBars({ data, height = 180, color = "var(--stratum-2)", name, average, current, onSelect }: { data: { month: string; amount: number }[]; height?: number; color?: string; name: string; average?: number; current?: string | null; onSelect?: (month: string) => void }) {
   const m = useMoney(), axisY = useAxis();
   return (
     <Frame height={height} label={name}>
-      <BarChart data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
+      <BarChart data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }} className={onSelect && "[&_.recharts-surface]:cursor-pointer"} onClick={onSelect && ((e) => { if (typeof e.activeLabel === "string") onSelect(e.activeLabel); })}>
         <CartesianGrid syncWithTicks vertical={false} stroke="var(--grid)" />
         <XAxis dataKey="month" {...axis} tickFormatter={formatMonthShort} />
         <YAxis {...axis} width={62} {...axisY(data.map((d) => d.amount), { count: 3 })} />
-        <Tooltip cursor={{ fill: "var(--sunken)", opacity: 0.6 }} content={({ active, payload, label }: TipProps) => (active && payload?.length ? <TipBox title={formatMonth(String(label))} rows={[{ name, value: m.full(Number(payload[0].value)), color }]} /> : null)} />
-        <Bar dataKey="amount" fill={color} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
+        <Tooltip cursor={{ fill: "var(--sunken)", opacity: 0.6 }} content={({ active, payload, label }: TipProps) => (active && payload?.length ? <TipBox title={formatMonth(String(label))} rows={[{ name, value: m.full(Number(payload[0].value)), color }]} footer={average ? `Moyenne : ${m.round(average)}` : undefined} /> : null)} />
+        <Bar dataKey="amount" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} onClick={onSelect && ((_, i) => onSelect(data[i].month))}>{data.map((d) => <Cell key={d.month} fill={color} fillOpacity={!current || d.month === current ? 1 : 0.4} />)}</Bar>
+        {average ? <ReferenceLine y={average} stroke="var(--muted)" strokeWidth={1.5} strokeDasharray="6 4" /> : null}
       </BarChart>
     </Frame>
   );

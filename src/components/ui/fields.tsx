@@ -39,13 +39,13 @@ export const toNumber = (s: string) => parseAmountExpression(s);
 export const fromNumber = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(Math.round(n * 1e8) / 1e8).replace(".", ","));
 
 /** Champ montant : accepte « 1 234,56 » et les petits calculs (« 12,50+8 »). */
-export function AmountInput({ value, onValue, suffix = "€", className, onBlur, ...p }: Omit<React.ComponentProps<"input">, "value" | "onChange"> & { value: string; onValue: (v: string) => void; suffix?: string }) {
+export function AmountInput({ value, onValue, suffix = "€", className, onBlur, placeholder, ...p }: Omit<React.ComponentProps<"input">, "value" | "onChange"> & { value: string; onValue: (v: string) => void; suffix?: string }) {
   const c = React.useContext(FieldContext);
   // Le texte ne change jamais tout seul pendant la saisie : la sélection serait perdue.
   const [typing, setTyping] = React.useState(false);
   return (
     <div className="relative">
-      <input id={c.id} aria-describedby={c.describedBy} aria-invalid={c.invalid || undefined} inputMode="decimal" autoComplete="off" {...p} value={typing ? value : groupDigits(value)} onChange={(e) => { setTyping(true); onValue(e.target.value); }}
+      <input id={c.id} aria-describedby={c.describedBy} aria-invalid={c.invalid || undefined} inputMode="decimal" autoComplete="off" placeholder={placeholder && groupDigits(placeholder)} {...p} value={typing ? value : groupDigits(value)} onChange={(e) => { setTyping(true); onValue(e.target.value); }}
         onBlur={(e) => { if (typing) { const v = e.target.value.replace(/\s/g, ""), n = toNumber(v); setTyping(false); onValue(n !== null && /[+*/×÷]|\d-/.test(v) ? fromNumber(n) : n !== null ? v : e.target.value); } onBlur?.(e); }}
         className={cn(box, "num h-10", suffix && "pr-9", className)} />
       {suffix && <span aria-hidden className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-muted">{suffix}</span>}

@@ -7,7 +7,7 @@ import { borrowable, loanStatus, monthlyPayment, schedule } from "@/lib/loans";
 import { parseAmount, parseAmountExpression, round2, sum } from "@/lib/money";
 import { monthsToGoal, project, requiredMonthly } from "@/lib/projection";
 import { detectRecurring, dueDates, forecast, nextDue, type Occurrence } from "@/lib/recurring";
-import { cumulative, previousPeriod, totals, type ReportTx } from "@/lib/report";
+import { cumulative, previousPeriod, totals, type ReportTx, trend } from "@/lib/report";
 
 describe("budget", () => {
   const lines = [{ month: "2026-03", amount: 300 }, { month: "2026-06", amount: 400 }];
@@ -162,5 +162,20 @@ describe("solde prévu", () => {
   it("compte chaque semaine et garde la fin de mois", () => {
     expect(forecast(100, [item("2026-12-25", 10, "expense", { frequency: "weekly" })], "2026-12-24", "2027-01-23").count).toBe(5);
     expect(forecast(100, [item("2026-02-28", 10, "expense", { startDate: "2026-01-31" })], "2026-02-01", "2026-03-31").count).toBe(2);
+  });
+});
+
+describe("évolution d'une catégorie", () => {
+  const t = (date: string, amount: number, type = "expense") => ({ date, amount, type });
+  it("remplit les mois vides et ne compte pas le mois en cours dans la moyenne", () => {
+    const r = trend([t("2026-09-10", 100), t("2026-11-02", 50), t("2026-12-05", 10), t("2026-12-06", 5, "income")], "2026-12", "2026-12")!;
+    expect(r.months).toEqual([{ month: "2026-09", amount: 100 }, { month: "2026-10", amount: 0 }, { month: "2026-11", amount: 50 }, { month: "2026-12", amount: 10 }]);
+    expect(r.type).toBe("expense");
+    expect(r.average).toBe(50);
+  });
+  it("garde douze mois, et rien s'il n'y a qu'un mois", () => {
+    expect(trend([t("2024-01-01", 5), t("2026-03-01", 5), t("2026-12-01", 5)], "2026-12", "2026-12")!.months).toHaveLength(12);
+    expect(trend([t("2026-12-01", 5), t("2026-12-20", 5)], "2026-12", "2026-12")).toBeNull();
+    expect(trend([], "2026-12", "2026-12")).toBeNull();
   });
 });

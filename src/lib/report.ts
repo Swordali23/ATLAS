@@ -74,3 +74,17 @@ export function previousPeriod(from: Day, to: Day): { from: Day; to: Day } {
   const length = daysBetween(from, to) + 1;
   return { from: addDays(from, -length), to: addDays(from, -1) };
 }
+
+export interface Trend { type: "expense" | "income"; months: { month: Month; amount: number }[]; average: number }
+
+/** Mois par mois, pour une catégorie ou un commerçant. Moyenne sur les mois terminés, dès la première opération. */
+export function trend(txs: Pick<ReportTx, "date" | "type" | "amount">[], end: Month, now: Month, type?: string, count = 12): Trend | null {
+  const total = (t: string) => sum(txs.filter((x) => x.type === t).map((x) => x.amount));
+  const kind = type === "income" || type === "expense" ? type : total("income") > total("expense") ? "income" : "expense";
+  const list = txs.filter((x) => x.type === kind && monthOf(x.date) <= end);
+  const first = list.reduce((m, x) => (monthOf(x.date) < m ? monthOf(x.date) : m), end), from = addMonths(end, 1 - count);
+  const months = monthRange(first > from ? first : from, end).map((month) => ({ month, amount: sum(list.filter((x) => monthOf(x.date) === month).map((x) => x.amount)) }));
+  if (months.filter((m) => m.amount > 0).length < 2) return null;
+  const done = months.filter((m) => m.month < now);
+  return { type: kind, months, average: done.length ? round2(sum(done.map((m) => m.amount)) / done.length) : 0 };
+}

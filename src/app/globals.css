@@ -112,6 +112,8 @@
   .grid > * { min-width: 0; }
   * { border-color: var(--line); }
   html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+  /* Fenêtre ouverte : le voile couvre toute la largeur, Radix compense la barre de défilement. */
+  html:has(body[data-scroll-locked]) { scrollbar-gutter: auto; }
   body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 0.9375rem; line-height: 1.5; -webkit-font-smoothing: antialiased; }
   h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
   button:not(:disabled), [role="button"], label[for], summary { cursor: pointer; }
