@@ -1,0 +1,55 @@
+import { round2 } from "@/lib/money";
+
+export interface Position { quantity: number; averagePrice: number }
+export interface Operation { type: "buy" | "sell"; quantity: number; price: number; fees: number }
+
+const EPS = 1e-9;
+
+/**
+ * Applique un achat ou une vente. Le prix de revient moyen inclut les frais d'achat ;
+ * une vente ne le modifie pas et dégage une plus-value réalisée, frais déduits.
+ */
+export function applyOperation(p: Position | null, op: Operation): { position: Position | null; realized: number | null } {
+  if (op.type === "buy") {
+    const q = p?.quantity ?? 0;
+    const quantity = q + op.quantity;
+    return { position: { quantity, averagePrice: (q * (p?.averagePrice ?? 0) + op.quantity * op.price + op.fees) / quantity }, realized: null };
+  }
+  if (!p || op.quantity > p.quantity + EPS) throw new RangeError("Quantité vendue supérieure à la quantité détenue");
+  const quantity = p.quantity - op.quantity;
+  return {
+    position: quantity <= EPS ? null : { quantity, averagePrice: p.averagePrice },
+    realized: round2(op.quantity * (op.price - p.averagePrice) - op.fees),
+  };
+}
+
+/** Annule une opération (la dernière saisie, en pratique). */
+export function revertOperation(p: Position | null, op: Operation & { realized: number | null }): Position | null {
+  if (op.type === "sell") {
+    const quantity = (p?.quantity ?? 0) + op.quantity;
+    // Prix de revient d'origine, retrouvé depuis la plus-value enregistrée.
+    const cost = op.realized !== null ? op.price - (op.realized + op.fees) / op.quantity : op.price;
+    return { quantity, averagePrice: p ? p.averagePrice : cost };
+  }
+  if (!p || p.quantity + EPS < op.quantity) throw new RangeError("Des titres de cet achat ont déjà été vendus");
+  const quantity = p.quantity - op.quantity;
+  if (quantity <= EPS) return null;
+  return { quantity, averagePrice: Math.max(0, (p.quantity * p.averagePrice - op.quantity * op.price - op.fees) / quantity) };
+}
+
+/** Fiscalité indicative d'une assurance vie : ancienneté et abattement après 8 ans. */
+export function lifeInsurance({ openedAt, paid, value, today, couple = false }: { openedAt: string; paid: number; value: number; today: string; couple?: boolean }) {
+  const [y1, m1, d1] = openedAt.split("-").map(Number);
+  const [y2, m2, d2] = today.split("-").map(Number);
+  let months = (y2 - y1) * 12 + (m2 - m1);
+  if (d2 < d1) months--;
+  months = Math.max(0, months);
+  const mature = months >= 96;
+  const gain = round2(value - paid);
+  const allowance = mature ? (couple ? 9200 : 4600) : 0;
+  const taxable = Math.max(0, gain - allowance);
+  const social = Math.max(0, gain) * 0.172;
+  // Après 8 ans : 7,5 % jusqu'à 150 000 € versés. Avant : 12,8 %.
+  const income = taxable * (mature ? (paid <= 150_000 ? 0.075 : 0.128) : 0.128);
+  return { months, years: Math.floor(months / 12), mature, gain, allowance, tax: round2(social + income) };
+}

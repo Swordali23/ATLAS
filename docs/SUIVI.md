@@ -1,0 +1,29 @@
+# Suivi du projet
+
+Mis à jour à chaque étape. Le détail des changements est dans l'historique Git.
+
+## Fait
+
+- Socle : Next.js 16, React 19, Prisma 6, aucune vulnérabilité connue au dernier `npm audit`
+- Import CSV et Excel de n'importe quelle banque, colonnes à la main en secours, doublons, solde, annulation
+- Catégories libres, classement automatique qui apprend, budgets par catégorie avec report
+- Bilan d'un mois ou d'une période, abonnements repérés, échéances
+- Patrimoine : comptes, immobilier, crédits, rapport PDF
+- Investissements : cours, opérations, dividendes, alertes, analyse, assurance vie
+- Objectifs, simulateurs (immobilier, épargne, retraite), recherche `Ctrl K`
+- Sauvegarde, restauration (ancienne version comprise), export CSV
+- Téléphone (mise en page), thème sombre, montants masqués
+
+## Limites connues
+
+- Les relevés PDF et les anciens fichiers `.xls` ne sont pas lus : exporter en CSV ou `.xlsx`.
+- Yahoo Finance et CoinGecko sont des sources gratuites sans garantie : hors connexion, Atlas affiche le dernier cours connu.
+- Dividendes futurs : estimation d'après les versements de l'an dernier.
+- La zone géographique d'un fonds est déduite de son nom.
+- Fiscalité de l'assurance vie : estimation indicative.
+- Atlas ne répond qu'à l'ordinateur où il tourne : pas d'accès depuis le téléphone.
+
+## Idées pour la suite
+
+- Connexion bancaire automatique (demande un prestataire agréé et payant)
+- Partage d'un budget à plusieurs

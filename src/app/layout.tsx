@@ -1,32 +1,12 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Shell } from "@/components/layout/shell";
 import "./globals.css";
-import { Sidebar } from "@/components/layout/sidebar";
-import { ThemeProvider } from "@/components/layout/theme-provider";
-import { Toaster } from "sonner";
 
-export const metadata: Metadata = {
-  title: "Atlas - Gestion Finances & Investissements",
-  description: "Suivez vos finances personnelles et vos investissements",
-};
+// Les pages dépendent de la date du jour : jamais figées au moment du build.
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: { default: "Atlas", template: "%s · Atlas" }, description: "Budget et investissements, sur votre ordinateur", referrer: "no-referrer" };
+export const viewport: Viewport = { themeColor: [{ media: "(prefers-color-scheme: light)", color: "#ffffff" }, { media: "(prefers-color-scheme: dark)", color: "#14201f" }], viewportFit: "cover" };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return (
-    <html lang="fr" suppressHydrationWarning>
-      <body>
-        <ThemeProvider>
-          <div className="flex h-screen overflow-hidden">
-            <Sidebar />
-            <main className="flex-1 overflow-y-auto ml-64 bg-background">
-              {children}
-            </main>
-          </div>
-          <Toaster richColors position="top-right" />
-        </ThemeProvider>
-      </body>
-    </html>
-  );
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return <html lang="fr" suppressHydrationWarning><body><Shell>{children}</Shell></body></html>;
 }

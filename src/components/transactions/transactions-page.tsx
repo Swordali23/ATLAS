@@ -1,0 +1,101 @@
+"use client";
+
+import { FileUp, ListFilter, Plus, Search, Tag, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import * as React from "react";
+import { toast } from "sonner";
+import { CategoryPicker, useCategories } from "@/components/category-picker";
+import { Page } from "@/components/layout/page";
+import { useTxEditor } from "@/components/layout/shell";
+import { Money } from "@/components/privacy";
+import { MonthNav } from "@/components/month-nav";
+import { Card, Checkbox, Empty, ErrorState, Notice, Skeleton } from "@/components/ui/basics";
+import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/dialog";
+import { Input, Select } from "@/components/ui/fields";
+import { errorMessage, save, useApi } from "@/lib/client";
+import { currentMonth, formatDayHeading, formatPeriod, monthEnd, monthOf, monthStart } from "@/lib/dates";
+import { sum } from "@/lib/money";
+import { plural } from "@/lib/text";
+import type { TxDto } from "@/lib/server/queries";
+import type { AccountDto } from "@/lib/server/wealth";
+import { TransactionRow } from "./transaction-row";
+
+interface Result { items: TxDto[]; total: number; hasMore: boolean; totals: { income: number; expense: number; saved: number; net: number } }
+const PAGE = 100;
+
+export function TransactionsPage() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const path = usePathname();
+  const { create } = useTxEditor();
+  const confirm = useConfirm();
+  const { of } = useCategories();
+  const { data: accounts } = useApi<AccountDto[]>("/api/accounts");
+  const accountNames = React.useMemo(() => new Map(accounts?.map((a) => [a.id, a.name])), [accounts]);
+
+  const f = { from: params.get("du") ?? "", to: params.get("au") ?? "", account: params.get("compte") ?? "", category: params.get("categorie") ?? "", type: params.get("type") ?? "", q: params.get("q") ?? "", batch: params.get("import") ?? "" };
+  const [text, setText] = React.useState(f.q);
+  const [size, setSize] = React.useState(PAGE);
+  const [selected, setSelected] = React.useState<Set<string>>(new Set());
+
+  const set = React.useCallback((changes: Record<string, string>) => {
+    const next = new URLSearchParams(window.location.search);
+    for (const [k, v] of Object.entries(changes)) if (v) next.set(k, v); else next.delete(k);
+    setSelected(new Set()); setSize(PAGE);
+    router.replace(next.size ? `${path}?${next}` : path, { scroll: false });
+  }, [router, path, setSelected, setSize]);
+  React.useEffect(() => { const t = setTimeout(() => { if (text.trim() !== f.q) set({ q: text.trim() }); }, 250); return () => clearTimeout(t); }, [text, f.q, set]);
+
+  const query = new URLSearchParams(Object.entries({ from: f.from, to: f.to, account: f.account, category: f.category, type: f.type, q: f.q, batch: f.batch, size: String(size) }).filter(([, v]) => v));
+  const { data, error, mutate, isLoading } = useApi<Result>(`/api/transactions?${query}`);
+  const month = f.from && f.from === monthStart(monthOf(f.from)) && f.to === monthEnd(monthOf(f.from)) ? monthOf(f.from) : null;
+  const filtered = !!(f.from || f.to || f.account || f.category || f.type || f.q || f.batch);
+  const days = React.useMemo(() => { const map = new Map<string, TxDto[]>(); for (const t of data?.items ?? []) map.set(t.date, [...(map.get(t.date) ?? []), t]); return [...map]; }, [data]);
+  const picked = (data?.items ?? []).filter((t) => selected.has(t.id));
+  const kinds = new Set(picked.map((t) => t.type));
+  const kind = kinds.size === 1 && !kinds.has("transfer") ? ([...kinds][0] as "income" | "expense") : null;
+
+  const recategorize = async (category: string) => {
+    if (!kind) return;
+    try { const r = await save<{ updated: number }>("PATCH", "/api/transactions", { ids: picked.map((t) => t.id), category, kind }); toast.success(`${plural(r.updated, "opération classée", "opérations classées")} dans ${category}`); setSelected(new Set()); } catch (e) { toast.error(errorMessage(e)); }
+  };
+  const remove = () => confirm({ title: `Supprimer ${plural(picked.length, "opération")} ?`, text: "Elles seront retirées et le solde des comptes ajusté. Cette action est définitive.", action: "Supprimer", run: async () => { await save("DELETE", "/api/transactions", { ids: picked.map((t) => t.id) }); setSelected(new Set()); toast.success("Opérations supprimées"); } });
+
+  return (
+    <Page title="Opérations" intro={data ? `${plural(data.total, "opération")}${f.from && f.to ? `, ${formatPeriod(f.from, f.to).toLowerCase()}` : ""}` : undefined}
+      actions={<><Button asChild variant="secondary"><Link href="/import"><FileUp />Importer</Link></Button><Button onClick={() => create()} className="hidden sm:inline-flex"><Plus />Ajouter</Button></>}>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-52 flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><Input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Libellé, montant, note…" aria-label="Rechercher une opération" className="pl-9" /></div>
+        {month ? <MonthNav value={month} onChange={(m) => set({ du: monthStart(m), au: monthEnd(m) })} /> : <Button variant="secondary" onClick={() => set({ du: monthStart(currentMonth()), au: monthEnd(currentMonth()) })}>{f.from ? formatPeriod(f.from, f.to || f.from) : "Toutes les dates"}</Button>}
+        <Select label="Compte" className="w-auto min-w-36 max-w-52" value={f.account || "all"} onChange={(v) => set({ compte: v === "all" ? "" : v })} options={[{ value: "all", label: "Tous les comptes" }, ...(accounts ?? []).map((a) => ({ value: a.id, label: a.name }))]} />
+        <Select label="Type" className="w-auto min-w-32" value={f.type || "all"} onChange={(v) => set({ type: v === "all" ? "" : v, categorie: "" })} options={[{ value: "all", label: "Tout" }, { value: "expense", label: "Dépenses" }, { value: "income", label: "Revenus" }, { value: "transfer", label: "Virements" }]} />
+        <Select label="Catégorie" className="w-auto min-w-40 max-w-52" value={f.category || "all"} onChange={(v) => set({ categorie: v === "all" ? "" : v })} options={[{ value: "all", label: "Toutes les catégories" }, ...[...new Set([...(f.type === "income" ? [] : of("expense")), ...(f.type === "expense" ? [] : of("income"))].map((c) => c.name).concat(f.category || []))].map((n) => ({ value: n, label: n === "Autre" ? "Autre (à classer)" : n }))]} />
+        {filtered && <Button variant="ghost" onClick={() => { setText(""); set({ du: "", au: "", compte: "", categorie: "", type: "", q: "", import: "" }); }}><X />Effacer</Button>}
+      </div>
+      {f.batch && <Notice icon={ListFilter}>Vous voyez uniquement les opérations d’un import.</Notice>}
+      {error && !data ? <Card><ErrorState error={error} retry={() => mutate()} /></Card> : !data ? <Skeleton className="h-[32rem] rounded-2xl" /> : !data.total ? (
+        <Card>{filtered ? <Empty icon={Search} title="Aucune opération ne correspond">Essayez une autre période, ou retirez un filtre.</Empty> : <Empty icon={FileUp} title="Vos opérations apparaîtront ici" action={<><Button asChild><Link href="/import">Importer un relevé</Link></Button><Button variant="secondary" onClick={() => create()}>Saisir une opération</Button></>}>Importez le fichier CSV ou Excel de votre banque : Atlas reconnaît les colonnes et classe les dépenses.</Empty>}</Card>
+      ) : (
+        <Card className="overflow-clip" aria-busy={isLoading}>
+          <div className="sticky top-[53px] z-20 flex min-h-14 flex-wrap items-center gap-x-6 gap-y-2 border-b border-line bg-surface px-5 py-2.5 lg:top-0">
+            <Checkbox aria-label="Tout sélectionner" checked={selected.size === 0 ? false : selected.size === data.items.length ? true : "indeterminate"} onCheckedChange={() => setSelected(selected.size ? new Set() : new Set(data.items.map((t) => t.id)))} />
+            {selected.size ? (
+              <><span className="font-medium">{plural(selected.size, "sélectionnée")}</span><div className="ml-auto flex gap-2">{kind ? <CategoryPicker kind={kind} value="" onChange={recategorize} trigger={<Button size="sm" variant="soft"><Tag />Classer</Button>} /> : <span className="self-center text-sm text-muted">Pour classer, choisissez un seul type</span>}<Button size="sm" variant="secondary" className="text-bad" onClick={remove}><Trash2 />Supprimer</Button></div></>
+            ) : (
+              <dl className="flex flex-1 flex-wrap gap-x-6 text-sm">{[["Dépenses", data.totals.expense], ["Revenus", data.totals.income], ...(data.totals.saved ? [["Mis de côté", data.totals.saved]] : [])].map(([l, v]) => <div key={l} className="flex gap-1.5"><dt className="text-muted">{l}</dt><dd className="font-semibold"><Money value={v as number} /></dd></div>)}</dl>
+            )}
+          </div>
+          <div className="px-2 pb-3">
+            {days.map(([day, list]) => { const spent = sum(list.filter((t) => t.type === "expense").map((t) => t.amount)); return (
+              <section key={day}><h2 className="flex justify-between px-3 pb-1 pt-4 font-sans text-sm font-medium text-muted"><span>{formatDayHeading(day)}</span>{list.length > 1 && spent > 0 && <Money value={-spent} sign />}</h2>
+                <ul>{list.map((t) => <TransactionRow key={t.id} tx={t} accounts={accountNames} selected={selected.has(t.id)} onSelect={(v) => setSelected((s) => { const n = new Set(s); if (v) n.add(t.id); else n.delete(t.id); return n; })} />)}</ul></section>); })}
+            {data.hasMore && size < 500 && <div className="pt-3 text-center"><Button variant="secondary" onClick={() => setSize((s) => Math.min(500, s + 200))}>Afficher plus</Button></div>}
+            {data.hasMore && size >= 500 && <p className="px-3 pt-3 text-center text-sm text-muted">500 opérations affichées sur {data.total.toLocaleString("fr-FR")}. Choisissez une période pour voir les autres.</p>}
+          </div>
+        </Card>
+      )}
+    </Page>
+  );
+}

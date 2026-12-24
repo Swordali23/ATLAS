@@ -1,74 +1,73 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { isValidDay, toDate } from "@/lib/dates";
+import { parseAmount, round2 } from "@/lib/money";
+import { ApiError, f, route } from "@/lib/server/api";
+import { checkEntry, moveBalances } from "@/lib/server/ledger";
+import { neutralLookup, serializeTx, TX_INCLUDE } from "@/lib/server/queries";
+import { totals } from "@/lib/report";
+import { normalize } from "@/lib/text";
+import { prisma } from "@/lib/prisma";
 
-const transactionSchema = z.object({
-  accountId:   z.string(),
-  toAccountId: z.string().optional().nullable(),
-  type:        z.enum(["income", "expense", "transfer"]),
-  amount:      z.number().positive(),
-  description: z.string().min(1),
-  category:    z.string().min(1),
-  date:        z.string().transform((v) => new Date(v)),
-  notes:       z.string().optional(),
+export const GET = route(async ({ query }) => {
+  const get = (k: string) => query.get(k) || undefined;
+  const from = get("from"), to = get("to");
+  if ((from && !isValidDay(from)) || (to && !isValidDay(to))) throw new ApiError("Période invalide.");
+  const where: Prisma.TransactionWhereInput = {
+    ...(from || to ? { date: { ...(from && { gte: toDate(from) }), ...(to && { lte: toDate(to) }) } } : {}),
+    ...(get("category") && { category: get("category") }),
+    ...(get("type") && { type: get("type") }),
+    ...(get("batch") && { importBatchId: get("batch") }),
+    ...(get("account") && { OR: [{ accountId: get("account") }, { toAccountId: get("account") }] }),
+  };
+  let all = await prisma.transaction.findMany({ where, include: TX_INCLUDE, orderBy: [{ date: "desc" }, { createdAt: "desc" }, { id: "desc" }] });
+  // SQLite ne sait pas ignorer les accents : la recherche se fait ici.
+  const q = get("q");
+  if (q) {
+    const words = normalize(q).split(" ").filter(Boolean);
+    const amount = parseAmount(q);
+    all = all.filter((t) => {
+      const hay = normalize(`${t.description} ${t.rawLabel ?? ""} ${t.category} ${t.notes ?? ""}`);
+      return (words.length > 0 && words.every((w) => hay.includes(w))) || (amount !== null && Math.abs(t.amount - Math.abs(amount)) < 0.005);
+    });
+  }
+  const page = Math.max(0, Number(get("page")) || 0);
+  const size = Math.min(500, Math.max(1, Number(get("size")) || 100));
+  const list = all.map(serializeTx);
+  return { items: list.slice(page * size, (page + 1) * size), total: list.length, totals: totals(list, await neutralLookup()), hasMore: (page + 1) * size < list.length };
 });
 
-export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const accountId = searchParams.get("accountId");
-    const month = searchParams.get("month");
-    const year = searchParams.get("year");
-    const limit = parseInt(searchParams.get("limit") || "50");
-    const category = searchParams.get("category");
+const schema = z.object({
+  accountId: f.id, toAccountId: f.id.nullish(), type: z.enum(["income", "expense", "transfer"]), amount: f.positive,
+  description: f.text, category: f.text, date: f.day, notes: f.longText.nullish(),
+});
 
-    const where: Record<string, unknown> = {};
-    if (accountId) where.accountId = accountId;
-    if (category) where.category = category;
+export const POST = route(async ({ body }) => {
+  const input = await body(schema);
+  const data = { ...input, amount: round2(input.amount), toAccountId: input.type === "transfer" ? input.toAccountId : null, notes: input.notes || null, date: toDate(input.date) };
+  const created = await prisma.$transaction(async (tx) => {
+    await checkEntry(tx, data);
+    await moveBalances(tx, [data]);
+    return tx.transaction.create({ data, include: TX_INCLUDE });
+  });
+  return serializeTx(created);
+});
 
-    if (month && year) {
-      const start = new Date(parseInt(year), parseInt(month) - 1, 1);
-      const end = new Date(parseInt(year), parseInt(month), 0, 23, 59, 59);
-      where.date = { gte: start, lte: end };
-    }
+const ids = z.array(f.id).min(1).max(5000);
 
-    const transactions = await prisma.transaction.findMany({
-      where,
-      include: { account: { select: { name: true, color: true } } },
-      orderBy: { date: "desc" },
-      take: limit,
-    });
+/** Reclasse plusieurs opérations d'un coup. */
+export const PATCH = route(async ({ body }) => {
+  const { ids: list, category, kind } = await body(z.object({ ids, category: f.text, kind: z.enum(["expense", "income"]) }));
+  const r = await prisma.transaction.updateMany({ where: { id: { in: list }, type: kind }, data: { category } });
+  return { updated: r.count };
+});
 
-    return NextResponse.json(transactions);
-  } catch {
-    return NextResponse.json({ error: "Erreur serveur" }, { status: 500 });
-  }
-}
-
-export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const data = transactionSchema.parse(body);
-
-    const transaction = await prisma.$transaction(async (tx) => {
-      const t = await tx.transaction.create({ data });
-      if (data.type === "income") {
-        await tx.account.update({ where: { id: data.accountId }, data: { balance: { increment: data.amount } } });
-      } else if (data.type === "expense") {
-        await tx.account.update({ where: { id: data.accountId }, data: { balance: { decrement: data.amount } } });
-      } else if (data.type === "transfer" && data.toAccountId) {
-        // Deduct from source, add to destination
-        await tx.account.update({ where: { id: data.accountId },   data: { balance: { decrement: data.amount } } });
-        await tx.account.update({ where: { id: data.toAccountId }, data: { balance: { increment: data.amount } } });
-      }
-      return t;
-    });
-
-    return NextResponse.json(transaction, { status: 201 });
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: error.errors }, { status: 400 });
-    }
-    return NextResponse.json({ error: "Erreur serveur" }, { status: 500 });
-  }
-}
+export const DELETE = route(async ({ body }) => {
+  const { ids: list } = await body(z.object({ ids }));
+  return prisma.$transaction(async (tx) => {
+    const txs = await tx.transaction.findMany({ where: { id: { in: list } } });
+    await moveBalances(tx, txs, -1);
+    const r = await tx.transaction.deleteMany({ where: { id: { in: txs.map((t) => t.id) } } });
+    return { deleted: r.count };
+  });
+});

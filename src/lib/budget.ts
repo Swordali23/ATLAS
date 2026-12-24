@@ -1,0 +1,75 @@
+import { addMonths, daysInMonth, monthOf, monthRange, type Day, type Month } from "@/lib/dates";
+import { round2, sum } from "@/lib/money";
+
+export interface BudgetLine { month: Month; amount: number }
+
+/**
+ * Budget en vigueur pour un mois : la dernière ligne à cette date. Avant la première
+ * ligne, on montre le premier budget défini, pour pouvoir juger un relevé plus ancien.
+ */
+export function budgetFor(lines: BudgetLine[], month: Month): number {
+  const sorted = [...lines].sort((a, b) => a.month.localeCompare(b.month));
+  let amount = sorted[0]?.amount ?? 0;
+  for (const l of sorted) if (l.month <= month) amount = l.amount;
+  return amount;
+}
+
+/**
+ * Lignes à écrire quand on change un budget.
+ * « Seulement ce mois » rétablit l'ancien montant le mois suivant.
+ */
+export function budgetChanges(lines: BudgetLine[], month: Month, amount: number, scope: "from" | "only"): BudgetLine[] {
+  const changes: BudgetLine[] = [{ month, amount }];
+  const sorted = [...lines].sort((a, b) => a.month.localeCompare(b.month));
+  if (scope === "only") {
+    const next = addMonths(month, 1);
+    if (!lines.some((l) => l.month === next)) changes.push({ month: next, amount: budgetFor(lines, next) });
+    // Sans cette ligne, un premier budget « seulement ce mois » s'appliquerait aussi au passé.
+    if (!sorted.length || sorted[0].month > month) changes.push({ month: addMonths(month, -1), amount: sorted[0]?.amount ?? 0 });
+  }
+  return changes;
+}
+
+/** Reste (ou dépassement) reporté des mois précédents, 12 mois au plus. */
+export function carryOver(lines: BudgetLine[], spentByMonth: Record<Month, number>, month: Month): number {
+  if (!lines.length) return 0;
+  const first = lines.reduce((m, l) => (l.month < m ? l.month : m), lines[0].month);
+  const limit = addMonths(month, -12);
+  const from = first > limit ? first : limit;
+  return sum(monthRange(from, addMonths(month, -1)).map((m) => budgetFor(lines, m) - (spentByMonth[m] ?? 0)));
+}
+
+export type BudgetState = "none" | "ok" | "warn" | "over";
+
+/** « warn » à partir de 85 % du budget. Dépensé au montant près (un loyer), tout va bien. */
+export function budgetState(spent: number, available: number): BudgetState {
+  if (available <= 0) return spent > 0 ? "over" : "none";
+  if (Math.abs(spent - available) < 1) return "ok";
+  const r = spent / available;
+  return r > 1 ? "over" : r >= 0.85 ? "warn" : "ok";
+}
+
+/** Part du mois écoulée, entre 0 et 1. */
+export function monthProgress(month: Month, today: Day): number {
+  const current = monthOf(today);
+  if (month < current) return 1;
+  if (month > current) return 0;
+  return Number(today.slice(8)) / daysInMonth(month);
+}
+
+/** Jours restants, aujourd'hui compris. */
+export function daysLeft(month: Month, today: Day): number {
+  const current = monthOf(today);
+  if (month < current) return 0;
+  if (month > current) return daysInMonth(month);
+  return daysInMonth(month) - Number(today.slice(8)) + 1;
+}
+
+/** Budget conseillé : moyenne des mois passés, arrondie à un chiffre facile à retenir. */
+export function suggestBudget(monthly: number[]): number {
+  const used = monthly.filter((v) => v > 0);
+  if (!used.length) return 0;
+  const avg = monthly.reduce((a, b) => a + b, 0) / monthly.length;
+  const step = avg < 50 ? 5 : avg < 300 ? 10 : 50;
+  return Math.max(step, Math.ceil(round2(avg) / step) * step);
+}

@@ -1,0 +1,42 @@
+import { z } from "zod";
+import { toDate } from "@/lib/dates";
+import { applyOperation } from "@/lib/holdings";
+import { round2 } from "@/lib/money";
+import { ApiError, f, notFound, route } from "@/lib/server/api";
+import { ASSET_TYPES } from "@/lib/server/schemas";
+import { prisma } from "@/lib/prisma";
+
+const schema = z.object({
+  portfolioId: f.id, type: z.enum(["buy", "sell", "dividend"]), symbol: f.text.max(30).transform((s) => s.toUpperCase()), name: f.text.max(120), assetType: z.enum(ASSET_TYPES).default("stock"),
+  currency: f.currency.default("EUR"), quantity: f.positive, price: f.positive, fees: f.zeroPlus.default(0), date: f.day, notes: f.longText.nullish(), useCash: z.boolean().default(false),
+  // Titre non coté : son prix d'achat devient son prix, sans chercher de cours.
+  unlisted: z.boolean().default(false),
+});
+
+/** Achat, vente ou dividende. Un achat ou une vente met à jour la position et son prix de revient. */
+export const POST = route(async ({ body }) => {
+  const { useCash, assetType, unlisted, ...op } = await body(schema);
+  return prisma.$transaction(async (tx) => {
+    const portfolio = await tx.portfolio.findUnique({ where: { id: op.portfolioId } });
+    if (!portfolio) throw notFound("Portefeuille");
+    const holding = await tx.holding.findUnique({ where: { portfolioId_symbol: { portfolioId: op.portfolioId, symbol: op.symbol } } });
+    let realized: number | null = null;
+    if (op.type !== "dividend") {
+      if (holding && holding.currency !== op.currency) throw new ApiError(`Cette position est suivie en ${holding.currency} : saisissez le prix dans cette devise.`);
+      let result;
+      try { result = applyOperation(holding, { type: op.type, quantity: op.quantity, price: op.price, fees: op.fees }); }
+      catch { throw new ApiError(holding ? `Vous ne détenez que ${holding.quantity.toLocaleString("fr-FR", { maximumFractionDigits: 8 })} titres.` : "Vous ne détenez pas ce titre dans ce portefeuille."); }
+      realized = result.realized;
+      if (!result.position) await tx.holding.delete({ where: { id: holding!.id } });
+      else if (holding) await tx.holding.update({ where: { id: holding.id }, data: result.position });
+      else await tx.holding.create({ data: { portfolioId: op.portfolioId, symbol: op.symbol, name: op.name, currency: op.currency, assetType, ...(unlisted && { manualPrice: op.price }), ...result.position } });
+    }
+    if (useCash && portfolio.currency === op.currency) {
+      const total = op.quantity * op.price;
+      const cash = round2(portfolio.cash + (op.type === "buy" ? -total - op.fees : total - op.fees));
+      if (cash < 0) throw new ApiError("Pas assez d’espèces dans ce portefeuille pour cet achat.");
+      await tx.portfolio.update({ where: { id: portfolio.id }, data: { cash } });
+    }
+    return tx.investmentTransaction.create({ data: { ...op, date: toDate(op.date), realized } });
+  });
+});

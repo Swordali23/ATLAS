@@ -1,0 +1,143 @@
+import "server-only";
+import type { Prisma } from "@prisma/client";
+import { budgetFor, budgetState, carryOver, daysLeft, monthProgress, suggestBudget } from "@/lib/budget";
+import { FALLBACK_CATEGORY } from "@/lib/categories";
+import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthStart, today, toDate, toDay, type Day, type Month } from "@/lib/dates";
+import { round2, sum } from "@/lib/money";
+import { byCategory, cumulative, monthlySeries, previousPeriod, topMerchants, totals, type ReportTx } from "@/lib/report";
+import { prisma } from "@/lib/prisma";
+
+export const TX_INCLUDE = { account: { select: { name: true, color: true, currency: true } } } satisfies Prisma.TransactionInclude;
+type TxRow = Prisma.TransactionGetPayload<{ include: typeof TX_INCLUDE }>;
+
+export const serializeTx = (t: TxRow) => ({
+  id: t.id, accountId: t.accountId, toAccountId: t.toAccountId, type: t.type as "income" | "expense" | "transfer", amount: t.amount,
+  description: t.description, rawLabel: t.rawLabel, category: t.category, date: toDay(t.date), notes: t.notes, importBatchId: t.importBatchId, account: t.account,
+});
+export type TxDto = ReturnType<typeof serializeTx>;
+
+export async function listCategories() {
+  const [categories, counts] = await Promise.all([
+    prisma.category.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    prisma.transaction.groupBy({ by: ["category", "type"], _count: true }),
+  ]);
+  const n = new Map(counts.map((c) => [`${c.type}:${c.category}`, c._count]));
+  return categories.map((c) => ({ id: c.id, name: c.name, kind: c.kind as "expense" | "income", icon: c.icon, color: c.color, isNeutral: c.isNeutral, rollover: c.rollover, isArchived: c.isArchived, count: n.get(`${c.kind}:${c.name}`) ?? 0 }));
+}
+export type CategoryDto = Awaited<ReturnType<typeof listCategories>>[number];
+
+export async function neutralLookup() {
+  const set = new Set((await prisma.category.findMany({ where: { isNeutral: true } })).map((c) => `${c.kind}:${c.name}`));
+  return (category: string, type: string) => set.has(`${type}:${category}`);
+}
+
+export async function loadTx(from: Day, to: Day, accountId?: string): Promise<ReportTx[]> {
+  const rows = await prisma.transaction.findMany({
+    where: { date: { gte: toDate(from), lte: toDate(to) }, ...(accountId && { accountId }) },
+    select: { id: true, date: true, type: true, amount: true, category: true, description: true },
+    orderBy: { date: "asc" },
+  });
+  return rows.map((r) => ({ ...r, date: toDay(r.date) }));
+}
+
+// ─── Budget du mois ──────────────────────────────────────────────────────────
+
+export async function getBudget(month: Month) {
+  const now = today();
+  const from = monthStart(addMonths(month, -12));
+  const [categories, txs, isNeutral, recurring] = await Promise.all([
+    prisma.category.findMany({ where: { kind: "expense" }, include: { budgets: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    loadTx(from, monthEnd(month)), neutralLookup(),
+    prisma.recurringTransaction.findMany({ where: { isActive: true, type: "expense" } }),
+  ]);
+  const spent = new Map<string, Record<Month, number>>();
+  for (const t of txs) {
+    if (t.type !== "expense") continue;
+    const m = spent.get(t.category) ?? {};
+    m[monthOf(t.date)] = round2((m[monthOf(t.date)] ?? 0) + t.amount);
+    spent.set(t.category, m);
+  }
+  // Mois passés réellement renseignés, pour ne pas diluer les moyennes.
+  const firstMonth = txs.length ? monthOf(txs[0].date) : month;
+  const past = monthRange(firstMonth > addMonths(month, -6) ? firstMonth : addMonths(month, -6), addMonths(month, -1));
+
+  const items = categories.map((c) => {
+    const history = spent.get(c.name) ?? {};
+    const lines = c.budgets.map((b) => ({ month: b.month, amount: b.amount }));
+    const budget = budgetFor(lines, month);
+    const carry = c.rollover && budget > 0 ? carryOver(lines, history, month) : 0;
+    const used = history[month] ?? 0;
+    const available = round2(budget + carry);
+    const values = past.map((m) => history[m] ?? 0);
+    // Déjà prévu d'ici la fin du mois (abonnements, loyer…).
+    const upcoming = sum(recurring.filter((r) => r.category === c.name && toDay(r.nextDue) > now && monthOf(toDay(r.nextDue)) === month).map((r) => r.amount));
+    return {
+      id: c.id, name: c.name, icon: c.icon, color: c.color, isNeutral: c.isNeutral, rollover: c.rollover, isArchived: c.isArchived,
+      budget, carry, available, spent: used, left: round2(available - used), upcoming, state: budget > 0 || carry !== 0 ? budgetState(used, available) : "none" as const,
+      average: values.length ? round2(sum(values) / values.length) : 0, suggestion: suggestBudget(values),
+    };
+  }).filter((c) => !c.isArchived || c.spent > 0 || c.budget > 0);
+
+  const thisMonth = txs.filter((t) => monthOf(t.date) === month);
+  const t = totals(thisMonth, isNeutral);
+  const pastTotals = past.map((m) => totals(txs.filter((x) => monthOf(x.date) === m), isNeutral));
+  const budgeted = items.filter((c) => c.budget > 0 || c.carry !== 0);
+  const allocated = sum(items.map((c) => c.budget));
+  const available = sum(budgeted.map((c) => c.available));
+  const spentInBudget = sum(budgeted.map((c) => c.spent));
+  const left = round2(available - spentInBudget);
+  const days = daysLeft(month, now);
+  const upcoming = sum(budgeted.map((c) => c.upcoming));
+  return {
+    month, items, income: t.income, expense: t.expense, saved: t.saved,
+    averageIncome: pastTotals.length ? round2(sum(pastTotals.map((p) => p.income)) / pastTotals.length) : 0,
+    allocated, available, spent: spentInBudget, left, upcoming,
+    unbudgeted: sum(items.filter((c) => !budgeted.includes(c) && !c.isNeutral).map((c) => c.spent)),
+    days, perDay: days > 0 ? Math.max(0, round2((left - upcoming) / days)) : 0,
+    progress: monthProgress(month, now), state: budgeted.length ? budgetState(spentInBudget, available) : ("none" as const),
+    hasHistory: past.length > 0, series: monthlySeries(txs, addMonths(month, -5) < firstMonth ? firstMonth : addMonths(month, -5), month, isNeutral),
+  };
+}
+export type BudgetDto = Awaited<ReturnType<typeof getBudget>>;
+
+// ─── Bilan d'une période ─────────────────────────────────────────────────────
+
+export async function getReport(from: Day, to: Day, accountId?: string) {
+  const isNeutral = await neutralLookup();
+  const before = previousPeriod(from, to);
+  const txs = await loadTx(from, to, accountId);
+  const old = await loadTx(before.from, before.to, accountId);
+  // Période en cours : on compare avec l'avant arrêté au même jour, pas avec un mois entier.
+  const now = today(), partial = from <= now && now < to;
+  const until = partial ? [addDays(before.from, daysBetween(from, now)), before.to].sort()[0] : before.to;
+  const comparable = old.filter((t) => t.date <= until);
+  const prev = totals(comparable, isNeutral);
+  const prevCats = new Map(byCategory(comparable, "expense", isNeutral).map((c) => [c.name, c.total]));
+  const months = monthRange(monthOf(from), monthOf(to));
+  return {
+    from, to, previous: { ...before, ...prev, partial, hasData: comparable.length > 0 }, count: txs.length,
+    totals: totals(txs, isNeutral),
+    expenses: byCategory(txs, "expense", isNeutral).map((c) => ({ ...c, previous: prevCats.get(c.name) ?? 0 })),
+    incomes: byCategory(txs, "income", isNeutral),
+    merchants: topMerchants(txs, isNeutral),
+    biggest: txs.filter((t) => t.type === "expense" && !isNeutral(t.category, t.type)).sort((a, b) => b.amount - a.amount).slice(0, 6),
+    uncategorized: txs.filter((t) => t.category === FALLBACK_CATEGORY && t.type !== "transfer").length,
+    months: months.length > 1 ? monthlySeries(txs, months[0], months[months.length - 1], isNeutral) : [],
+    curve: cumulative(txs, from, to, isNeutral), previousCurve: old.length ? cumulative(old, before.from, before.to, isNeutral) : [],
+  };
+}
+export type ReportDto = Awaited<ReturnType<typeof getReport>>;
+
+/** Dépense mensuelle moyenne des mois complets récents. */
+export async function averageMonthly() {
+  const month = monthOf(today());
+  const isNeutral = await neutralLookup();
+  const txs = await loadTx(monthStart(addMonths(month, -6)), today());
+  if (!txs.length) return { income: 0, expense: 0, net: 0, months: 0 };
+  const first = monthOf(txs[0].date);
+  const full = monthRange(first, addMonths(month, -1));
+  const range = full.length ? full : [month];
+  const all = range.map((m) => totals(txs.filter((t) => monthOf(t.date) === m), isNeutral));
+  const avg = (k: "income" | "expense" | "net") => round2(sum(all.map((a) => a[k])) / all.length);
+  return { income: avg("income"), expense: avg("expense"), net: avg("net"), months: full.length };
+}

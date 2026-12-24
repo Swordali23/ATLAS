@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest";
+import { advice, diversification, regionOf } from "@/lib/analysis";
+import { budgetChanges, budgetFor, budgetState, carryOver, daysLeft, monthProgress, suggestBudget } from "@/lib/budget";
+import { addMonthsToDay, formatPeriod, isValidDay } from "@/lib/dates";
+import { applyOperation, lifeInsurance, revertOperation } from "@/lib/holdings";
+import { borrowable, loanStatus, monthlyPayment, schedule } from "@/lib/loans";
+import { parseAmount, parseAmountExpression, round2, sum } from "@/lib/money";
+import { monthsToGoal, project, requiredMonthly } from "@/lib/projection";
+import { detectRecurring, dueDates, nextDue, type Occurrence } from "@/lib/recurring";
+import { cumulative, previousPeriod, totals, type ReportTx } from "@/lib/report";
+
+describe("budget", () => {
+  const lines = [{ month: "2026-03", amount: 300 }, { month: "2026-06", amount: 400 }];
+  it("suit la dernière ligne en vigueur, et la première pour le passé", () => {
+    expect(["2026-01", "2026-03", "2026-05", "2026-06", "2027-01"].map((m) => budgetFor(lines, m))).toEqual([300, 300, 300, 400, 400]);
+  });
+  const apply = (l: typeof lines, m: string, a: number, scope: "from" | "only") => { const map = new Map(l.map((x) => [x.month, x.amount])); for (const c of budgetChanges(l, m, a, scope)) map.set(c.month, c.amount); return [...map].map(([month, amount]) => ({ month, amount })); };
+  it("« seulement ce mois » ne déborde ni avant ni après", () => {
+    const next = apply(lines, "2026-04", 999, "only");
+    expect(["2026-02", "2026-03", "2026-04", "2026-05", "2026-06"].map((m) => budgetFor(next, m))).toEqual([300, 300, 999, 300, 400]);
+    const first = apply([], "2026-04", 50, "only");
+    expect(["2026-03", "2026-04", "2026-05"].map((m) => budgetFor(first, m))).toEqual([0, 50, 0]);
+  });
+  it("reporte le reste et les dépassements", () => {
+    expect(carryOver(lines, { "2026-03": 250, "2026-04": 380, "2026-05": 300 }, "2026-06")).toBe(-30);
+    expect(carryOver([], {}, "2026-06")).toBe(0);
+  });
+  it("qualifie l'état", () => {
+    expect([budgetState(50, 100), budgetState(90, 100), budgetState(100, 100), budgetState(101.5, 100), budgetState(5, 0), budgetState(0, 0)]).toEqual(["ok", "warn", "ok", "over", "over", "none"]);
+  });
+  it("compte les jours restants, aujourd'hui compris", () => {
+    expect([daysLeft("2026-12", "2026-12-31"), daysLeft("2026-12", "2026-12-24"), daysLeft("2026-11", "2026-12-24"), daysLeft("2027-02", "2026-12-24")]).toEqual([1, 8, 0, 28]);
+    expect(monthProgress("2026-12", "2026-12-31")).toBe(1);
+  });
+  it("propose un montant rond qui couvre la moyenne", () => {
+    expect([suggestBudget([]), suggestBudget([0, 0]), suggestBudget([12]), suggestBudget([212, 188]), suggestBudget([890, 890])]).toEqual([0, 0, 15, 200, 900]);
+  });
+});
+
+describe("échéances", () => {
+  it("garde le 31 malgré les mois courts", () => {
+    expect(dueDates("2026-01-31", "monthly", "2026-05-31", 31)).toEqual(["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31"]);
+    expect(nextDue("2024-02-29", "yearly", 29)).toBe("2025-02-28");
+    expect(addMonthsToDay("2026-11-30", 3)).toBe("2027-02-28");
+  });
+  const op = (date: string, amount: number, description: string, type = "expense"): Occurrence => ({ id: date + description, date, amount, description, category: "Autre", type, accountId: "a" });
+  it("repère un abonnement et sa hausse, pas les courses", () => {
+    const found = detectRecurring([op("2026-08-06", 13.49, "NETFLIX.COM"), op("2026-09-06", 13.49, "NETFLIX.COM"), op("2026-10-06", 13.49, "Netflix.com"), op("2026-11-06", 14.99, "NETFLIX.COM"),
+      op("2026-10-02", 44, "CARREFOUR"), op("2026-10-05", 12, "CARREFOUR"), op("2026-10-19", 80, "CARREFOUR"), op("2026-11-15", 31, "CARREFOUR")], "2026-11-20");
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ frequency: "monthly", amount: 14.99, previousAmount: 13.49, nextDate: "2026-12-06" });
+  });
+  it("oublie un abonnement arrêté", () => {
+    expect(detectRecurring(["2026-01-06", "2026-02-06", "2026-03-06"].map((d) => op(d, 10, "SPOTIFY")), "2026-11-20")).toEqual([]);
+  });
+});
+
+describe("crédits", () => {
+  it("calcule la mensualité, y compris à 0 %", () => {
+    expect(round2(monthlyPayment(200_000, 3.5, 300))).toBe(1001.25);
+    expect(monthlyPayment(12_000, 0, 12)).toBe(1000);
+    expect(monthlyPayment(0, 3, 12)).toBe(0);
+    expect(round2(borrowable(monthlyPayment(200_000, 3.5, 300), 3.5, 300))).toBe(200_000);
+  });
+  it("solde exactement le prêt", () => {
+    for (const rate of [0, 1.6, 4.2]) { const rows = schedule({ initialAmount: 98_000, interestRate: rate, insurance: 14, startDate: "2021-09-05", durationMonths: 240 }); expect(rows.at(-1)!.remaining).toBe(0); expect(sum(rows.map((r) => r.principal))).toBe(98_000); }
+  });
+  it("suit l'avancement à la date du jour", () => {
+    const loan = { initialAmount: 12_000, interestRate: 0, startDate: "2026-01-31", durationMonths: 12 };
+    expect(loanStatus(loan, "2026-01-30")).toMatchObject({ paidMonths: 0, remaining: 12_000 });
+    expect(loanStatus(loan, "2026-02-27")).toMatchObject({ paidMonths: 1, remaining: 11_000 });
+    expect(loanStatus(loan, "2026-02-28").paidMonths).toBe(2);
+    expect(loanStatus(loan, "2030-01-01")).toMatchObject({ finished: true, remaining: 0, progress: 1 });
+  });
+});
+
+describe("placements", () => {
+  it("achète, vend et annule sans dérive", () => {
+    const a = applyOperation(null, { type: "buy", quantity: 10, price: 100, fees: 5 }).position!;
+    expect(a).toEqual({ quantity: 10, averagePrice: 100.5 });
+    const b = applyOperation(a, { type: "buy", quantity: 10, price: 200, fees: 0 }).position!;
+    expect(b.averagePrice).toBeCloseTo(150.25);
+    const s = applyOperation(b, { type: "sell", quantity: 5, price: 180, fees: 2 });
+    expect(s.realized).toBe(146.75);
+    expect(revertOperation(s.position, { type: "sell", quantity: 5, price: 180, fees: 2, realized: s.realized })).toEqual(b);
+    expect(revertOperation(b, { type: "buy", quantity: 10, price: 200, fees: 0, realized: null })!.averagePrice).toBeCloseTo(100.5);
+  });
+  it("retrouve le prix de revient après l'annulation d'une vente totale", () => {
+    const s = applyOperation({ quantity: 3, averagePrice: 50 }, { type: "sell", quantity: 3, price: 70, fees: 1 });
+    expect(s.position).toBeNull();
+    expect(revertOperation(null, { type: "sell", quantity: 3, price: 70, fees: 1, realized: s.realized })!.averagePrice).toBeCloseTo(50);
+  });
+  it("refuse de vendre plus que détenu", () => { expect(() => applyOperation({ quantity: 1, averagePrice: 1 }, { type: "sell", quantity: 2, price: 1, fees: 0 })).toThrow(RangeError); });
+  it("applique la fiscalité de l'assurance vie", () => {
+    expect(lifeInsurance({ openedAt: "2018-12-24", paid: 10_000, value: 16_000, today: "2026-12-23" })).toMatchObject({ mature: false, months: 95 });
+    expect(lifeInsurance({ openedAt: "2018-12-24", paid: 10_000, value: 16_000, today: "2026-12-24" })).toMatchObject({ mature: true, allowance: 4600, tax: 1137 });
+    expect(lifeInsurance({ openedAt: "2024-01-01", paid: 10_000, value: 9000, today: "2026-12-24" }).tax).toBe(0);
+  });
+});
+
+describe("projection", () => {
+  it("retrouve le versement nécessaire", () => {
+    const monthly = requiredMonthly({ start: 5000, target: 100_000, annualRate: 4, years: 15 });
+    expect(project({ start: 5000, monthly, annualRate: 4, years: 15 }).at(-1)!.total).toBeCloseTo(100_000, -1);
+    expect(requiredMonthly({ start: 0, target: 1200, annualRate: 0, years: 1 })).toBe(100);
+    expect(requiredMonthly({ start: 500, target: 100, annualRate: 0, years: 1 })).toBe(0);
+  });
+  it("estime les mois restants", () => { expect([monthsToGoal(0, 100, 30), monthsToGoal(100, 100, 0), monthsToGoal(0, 100, 0)]).toEqual([4, 0, null]); });
+});
+
+describe("bilan", () => {
+  const tx = (date: string, type: string, amount: number, category: string): ReportTx => ({ id: date + amount, date, type, amount, category, description: category });
+  const neutral = (c: string) => c === "Épargne" || c === "Virement interne";
+  it("met l'épargne et les virements à part", () => {
+    expect(totals([tx("2026-12-01", "income", 2000, "Salaire"), tx("2026-12-02", "expense", 500, "Logement"), tx("2026-12-03", "expense", 300, "Épargne"), tx("2026-12-04", "transfer", 999, "Autre")], neutral)).toEqual({ income: 2000, expense: 500, saved: 300, net: 1500, savingsRate: 0.75 });
+    expect(totals([], neutral).savingsRate).toBeNull();
+  });
+  it("compare à la période équivalente", () => {
+    expect(previousPeriod("2026-03-01", "2026-03-31")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    expect(previousPeriod("2026-01-01", "2026-12-31")).toEqual({ from: "2025-01-01", to: "2025-12-31" });
+    expect(previousPeriod("2026-03-10", "2026-03-19")).toEqual({ from: "2026-02-28", to: "2026-03-09" });
+  });
+  it("cumule les dépenses", () => { expect(cumulative([tx("2026-12-02", "expense", 10, "A"), tx("2026-12-03", "expense", 5.5, "A")], "2026-12-01", "2026-12-04", neutral).map((x) => x.total)).toEqual([0, 10, 15.5, 15.5]); });
+});
+
+describe("analyse", () => {
+  const p = (symbol: string, name: string, assetType: string, value: number) => ({ symbol, name, assetType, value });
+  it("situe les titres", () => {
+    expect([p("AI.PA", "Air Liquide", "stock", 1), p("AAPL", "Apple", "stock", 1), p("CW8.PA", "Amundi MSCI World", "etf", 1), p("PE500.PA", "Amundi PEA S&P 500", "etf", 1), p("BTC-EUR", "Bitcoin", "crypto", 1), p("X", "SCPI", "other", 1)].map(regionOf)).toEqual(["France", "États-Unis", "Monde", "États-Unis", "Crypto", "Non déterminé"]);
+  });
+  it("note entre 0 et 100", () => {
+    expect(diversification([], 0).score).toBeLessThan(15);
+    expect(diversification([p("AAPL", "Apple", "stock", 100)], 1).score).toBeLessThan(40);
+    expect(diversification([p("CW8.PA", "Amundi MSCI World", "etf", 100)], 4).score).toBe(100);
+  });
+  it("alerte sur la trésorerie et la crypto", () => {
+    const ids = advice({ classes: { "Liquidités": 1000, Crypto: 900 }, positions: [{ ...p("BTC-EUR", "Bitcoin", "crypto", 900), portfolioType: "CRYPTO" }], portfolioTypes: ["CRYPTO"], cash: 1000, monthlyExpense: 900, hasBudget: true, debts: 0 }).map((a) => a.id);
+    expect(ids).toContain("cash-low"); expect(ids).toContain("crypto");
+  });
+});
+
+describe("nombres et dates", () => {
+  it("lit les montants saisis", () => {
+    expect(["1 234,56", "12,50+8", "1.234,56", "1,234.56", "-3,2", "abc", "", "10/4", "2*3,5"].map(parseAmountExpression)).toEqual([1234.56, 20.5, 1234.56, 1234.56, -3.2, null, null, 2.5, 7]);
+    expect(parseAmount("(12,00)")).toBe(-12);
+  });
+  it("arrondit sans surprise", () => { expect([round2(1.005), round2(-1.005), round2(0.1 + 0.2), sum([0.1, 0.2, 0.3])]).toEqual([1.01, -1.01, 0.3, 0.6]); });
+  it("valide les jours", () => { expect([isValidDay("2026-02-29"), isValidDay("2024-02-29"), isValidDay("2026-13-01"), isValidDay("26-1-1")]).toEqual([false, true, false, false]); });
+  it("nomme les périodes", () => { expect(formatPeriod("2026-12-01", "2026-12-31")).toBe("Décembre 2026"); });
+});

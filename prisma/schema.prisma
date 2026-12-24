@@ -1,13 +1,18 @@
+// Schéma de la base locale d'Atlas (SQLite).
+// Règle : on ne supprime ni ne renomme jamais une colonne existante, on ajoute.
+// Une base créée par une ancienne version doit toujours pouvoir être mise à jour
+// par `prisma db push` sans perte.
+
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "sqlite"
-  url      = "file:./dev.db"
+  url      = env("DATABASE_URL")
 }
 
-// ─── FINANCES ────────────────────────────────────────────────────────────────
+// ─── BUDGET ──────────────────────────────────────────────────────────────────
 
 model Account {
   id                    String                 @id @default(cuid())
@@ -17,29 +22,97 @@ model Account {
   currency              String                 @default("EUR")
   color                 String                 @default("#6366f1")
   icon                  String                 @default("wallet")
+  institution           String?
+  interestRate          Float?                 // livrets : taux annuel en %
   isArchived            Boolean                @default(false)
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
-  transactions          Transaction[]    @relation("TransactionFrom")
+  transactions          Transaction[]          @relation("TransactionFrom")
   recurringTransactions RecurringTransaction[]
   savingsGoals          SavingsGoal[]
+  importBatches         ImportBatch[]
 }
 
 model Transaction {
-  id            String   @id @default(cuid())
+  id            String       @id @default(cuid())
   accountId     String
-  account       Account  @relation("TransactionFrom", fields: [accountId], references: [id], onDelete: Cascade)
-  toAccountId   String?  // for type="transfer": destination account
-  type          String   // "income" | "expense" | "transfer"
-  amount        Float
+  account       Account      @relation("TransactionFrom", fields: [accountId], references: [id], onDelete: Cascade)
+  toAccountId   String?      // type="transfer" : compte de destination
+  type          String       // "income" | "expense" | "transfer"
+  amount        Float        // toujours positif, le signe vient de `type`
   description   String
-  category      String
-  date          DateTime
+  rawLabel      String?      // libellé d'origine du relevé
+  category      String       // nom de la catégorie (Category.name)
+  date          DateTime     // jour calendaire, stocké à minuit UTC
   notes         String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  importBatchId String?
+  importBatch   ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([date])
+  @@index([accountId, date])
+  @@index([category])
 }
 
+model Category {
+  id         String   @id @default(cuid())
+  name       String
+  kind       String   // "expense" | "income"
+  icon       String   @default("tag")
+  color      String   @default("blue") // clé de la palette
+  isNeutral  Boolean  @default(false)  // virements internes, épargne : hors dépenses
+  rollover   Boolean  @default(false)  // le reste du mois passe au mois suivant
+  sortOrder  Int      @default(0)
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  budgets    Budget[]
+
+  @@unique([name, kind])
+}
+
+// Montant alloué à une catégorie À PARTIR d'un mois, jusqu'à la ligne suivante.
+model Budget {
+  id         String   @id @default(cuid())
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  month      String   // "AAAA-MM"
+  amount     Float
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([categoryId, month])
+}
+
+// Règles apprises : « ce commerçant va toujours dans cette catégorie ».
+model CategoryRule {
+  id        String   @id @default(cuid())
+  pattern   String   // clé normalisée du commerçant
+  kind      String   // "expense" | "income"
+  category  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([pattern, kind])
+}
+
+model ImportBatch {
+  id           String        @id @default(cuid())
+  accountId    String
+  account      Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  fileName     String
+  periodStart  DateTime
+  periodEnd    DateTime
+  count        Int
+  balanceDelta  Float         @default(0) // effet appliqué au solde, pour pouvoir annuler
+  importedTotal Float?        // somme des opérations au moment de l'import
+  createdAt    DateTime      @default(now())
+  transactions Transaction[]
+}
+
+// Ancienne table des budgets (v0). Lue une fois au premier lancement de la v1,
+// puis conservée telle quelle : les montants vivent désormais dans `Budget`.
 model BudgetCategory {
   id           String   @id @default(cuid())
   name         String
@@ -63,26 +136,10 @@ model RecurringTransaction {
   nextDue     DateTime
   lastApplied DateTime?
   isActive    Boolean   @default(true)
+  autoApply   Boolean   @default(true) // false : simple rappel, l'opération vient de l'import
   notes       String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
-}
-
-// ─── INVESTISSEMENTS ─────────────────────────────────────────────────────────
-
-model Portfolio {
-  id           String        @id @default(cuid())
-  name         String
-  type         String        // "PEA" | "CTO" | "CRYPTO" | "EPARGNE" | "ASSURANCE_VIE" | "OTHER"
-  description  String?
-  currency     String        @default("EUR")
-  color        String        @default("#10b981")
-  isArchived   Boolean       @default(false)
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  holdings     Holding[]
-  transactions InvestmentTransaction[]
-  assuranceVie AssuranceVie?
 }
 
 model SavingsGoal {
@@ -97,6 +154,25 @@ model SavingsGoal {
   account       Account?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+}
+
+// ─── INVESTISSEMENTS ─────────────────────────────────────────────────────────
+
+model Portfolio {
+  id           String                  @id @default(cuid())
+  name         String
+  type         String                  // "PEA" | "CTO" | "CRYPTO" | "EPARGNE" | "ASSURANCE_VIE" | "PER" | "OTHER"
+  description  String?
+  currency     String                  @default("EUR")
+  color        String                  @default("#10b981")
+  cash         Float                   @default(0) // espèces non investies
+  openedAt     DateTime?
+  isArchived   Boolean                 @default(false)
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+  holdings     Holding[]
+  transactions InvestmentTransaction[]
+  assuranceVie AssuranceVie?
 }
 
 model AssuranceVie {
@@ -115,17 +191,22 @@ model AssuranceVie {
 }
 
 model Holding {
-  id           String    @id @default(cuid())
+  id           String       @id @default(cuid())
   portfolioId  String
-  portfolio    Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  symbol       String    // ticker ex: "AIR.PA", "BTC-EUR", "MC.PA"
-  name         String    // nom lisible ex: "Air Liquide", "Bitcoin"
+  portfolio    Portfolio    @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  symbol       String       // "AI.PA", "BTC-EUR", ou libre si cours manuel
+  name         String
   quantity     Float
   averagePrice Float
-  currency     String    @default("EUR")
-  assetType    String    // "stock" | "etf" | "crypto" | "bond" | "other"
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  currency     String       @default("EUR")
+  assetType    String       // "stock" | "etf" | "crypto" | "bond" | "other"
+  manualPrice  Float?       // actif non coté : cours saisi à la main
+  lastPrice    Float?       // dernier cours connu, si le marché est injoignable
+  lastCurrency String?
+  lastPriceAt  DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  alerts       PriceAlert[]
 
   @@unique([portfolioId, symbol])
 }
@@ -140,8 +221,72 @@ model InvestmentTransaction {
   quantity    Float
   price       Float
   fees        Float     @default(0)
+  currency    String    @default("EUR")
+  realized    Float?    // vente : plus-value réalisée, frais déduits
   date        DateTime
   notes       String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+}
+
+model PriceAlert {
+  id          String    @id @default(cuid())
+  holdingId   String
+  holding     Holding   @relation(fields: [holdingId], references: [id], onDelete: Cascade)
+  symbol      String
+  targetPrice Float
+  direction   String    // "above" | "below"
+  triggered   Boolean   @default(false)
+  triggeredAt DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+// ─── PATRIMOINE ──────────────────────────────────────────────────────────────
+
+model Loan {
+  id             String       @id @default(cuid())
+  name           String
+  lender         String       @default("")
+  type           String       @default("immobilier") // "immobilier" | "consommation" | "auto" | "etudiant" | "autre"
+  initialAmount  Float
+  interestRate   Float        // taux annuel hors assurance, en %
+  insurance      Float        @default(0) // assurance mensuelle, en €
+  startDate      DateTime     // première échéance
+  durationMonths Int
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  realEstates    RealEstate[]
+}
+
+model RealEstate {
+  id             String   @id @default(cuid())
+  name           String
+  type           String   @default("residence_principale") // "residence_principale" | "secondaire" | "locatif" | "sci" | "autre"
+  purchasePrice  Float
+  currentValue   Float
+  purchaseDate   DateTime
+  surface        Float?
+  address        String?
+  loanId         String?
+  loan           Loan?    @relation(fields: [loanId], references: [id], onDelete: SetNull)
+  monthlyRent    Float?
+  monthlyCharges Float?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// Photo du patrimoine, une par jour d'utilisation.
+model Snapshot {
+  id          String   @id @default(cuid())
+  day         String   @unique // "AAAA-MM-JJ"
+  cash        Float
+  investments Float
+  realEstate  Float
+  debts       Float
+  createdAt   DateTime @default(now())
+}
+
+model Setting {
+  key   String @id
+  value String
 }

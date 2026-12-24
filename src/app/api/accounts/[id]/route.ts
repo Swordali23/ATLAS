@@ -1,44 +1,19 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { z } from "zod";
+import { round2 } from "@/lib/money";
+import { f, route } from "@/lib/server/api";
+import { prisma } from "@/lib/prisma";
 
-const updateSchema = z.object({
-  name: z.string().min(1).optional(),
-  type: z.enum(["checking", "savings", "credit", "cash"]).optional(),
-  balance: z.number().optional(),
-  currency: z.string().optional(),
-  color: z.string().optional(),
-  icon: z.string().optional(),
-  isArchived: z.boolean().optional(),
+const schema = z.object({
+  name: f.text.max(60), type: z.enum(["checking", "savings", "credit", "cash"]), balance: f.money, currency: f.currency, color: f.color, icon: f.icon,
+  institution: f.text.max(60).nullable(), interestRate: z.number().min(0).max(100).nullable(), isArchived: z.boolean(),
+}).partial();
+
+export const PATCH = route(async ({ params, body }) => { const data = await body(schema); return prisma.account.update({ where: { id: params.id }, data: { ...data, ...(data.balance !== undefined && { balance: round2(data.balance) }) } }); });
+
+export const DELETE = route(async ({ params }) => {
+  await prisma.$transaction([
+    // Les virements vers ce compte restent côté émetteur, comme de simples sorties d'argent.
+    prisma.transaction.updateMany({ where: { toAccountId: params.id }, data: { type: "expense", category: "Virement interne", toAccountId: null } }),
+    prisma.account.delete({ where: { id: params.id } }),
+  ]);
 });
-
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await params;
-    const body = await request.json();
-    const data = updateSchema.parse(body);
-    const account = await prisma.account.update({ where: { id }, data });
-    return NextResponse.json(account);
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: error.errors }, { status: 400 });
-    }
-    return NextResponse.json({ error: "Erreur serveur" }, { status: 500 });
-  }
-}
-
-export async function DELETE(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await params;
-    await prisma.account.delete({ where: { id } });
-    return NextResponse.json({ success: true });
-  } catch {
-    return NextResponse.json({ error: "Erreur serveur" }, { status: 500 });
-  }
-}

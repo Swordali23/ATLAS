@@ -1,47 +1,45 @@
-# dependencies
+# Dépendances et compilation
 /node_modules
-/.pnp
-.pnp.js
-.yarn/install-state.gz
-
-# testing
-/coverage
-
-# next.js
 /.next/
 /out/
-
-# production
 /build
-
-# misc
-.DS_Store
-*.pem
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# local env files
-.env*.local
-.env
-
-# vercel
-.vercel
-
-# typescript
+/coverage
 *.tsbuildinfo
 next-env.d.ts
 
-# database
+# ─── DONNÉES PERSONNELLES : jamais dans le dépôt ───
+# Base, sauvegardes, relevés et exports restent sur la machine de l'utilisateur.
 *.db
 *.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+/backups/
+/data/
+/exports/
+*.csv
+*.tsv
+*.xls
+*.xlsx
+*.ods
+*.ofx
+*.qif
+*.pdf
+atlas-*.json
+fintrack-*.json
+!/tests/fixtures/*
 
-# dev artifacts
+# Environnement
+.env
+.env.*
+!.env.example
+
+# Divers
+.DS_Store
+*.pem
+*.log
 /screenshots/
-dev-server.log
-dev-err.log
-
-# Claude Code internal config
+/test-results/
+.vercel
 .claude/
