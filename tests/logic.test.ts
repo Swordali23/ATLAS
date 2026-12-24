@@ -7,7 +7,7 @@ import { borrowable, loanStatus, monthlyPayment, schedule } from "@/lib/loans";
 import { parseAmount, parseAmountExpression, round2, sum } from "@/lib/money";
 import { monthsToGoal, project, requiredMonthly } from "@/lib/projection";
 import { detectRecurring, dueDates, forecast, nextDue, type Occurrence } from "@/lib/recurring";
-import { asSpending, byCategory, cumulative, previousPeriod, totals, type ReportTx, trend, categoryMonths, joinSplits } from "@/lib/report";
+import { asSaving, asSpending, byCategory, cumulative, previousPeriod, totals, type ReportTx, trend, categoryMonths, joinSplits } from "@/lib/report";
 
 describe("budget", () => {
   const lines = [{ month: "2026-03", amount: 300 }, { month: "2026-06", amount: 400 }];
@@ -237,4 +237,22 @@ describe("remboursements", () => {
     expect(c.map((x) => [x.name, x.total, x.share])).toEqual([["Alimentation", 100, 1], ["Santé", -80, 0]]);
   });
   it("une dépense marquée par erreur reste une dépense", () => expect(row("expense", 10, "Shopping", true)).toMatchObject({ type: "expense", amount: 10 }));
+});
+
+describe("argent mis de côté", () => {
+  const rule = { category: "Épargne", accounts: new Set(["livret", "ldds"]) };
+  const move = (accountId: string, toAccountId: string | null, type = "transfer") => asSaving({ type, amount: 400, category: "Virement interne", accountId, toAccountId }, rule);
+  it("compte un virement vers un livret, et reprend au retour", () => {
+    expect(move("courant", "livret")).toMatchObject({ type: "expense", category: "Épargne", amount: 400 });
+    expect(move("livret", "courant")).toMatchObject({ type: "expense", category: "Épargne", amount: -400 });
+  });
+  it("laisse le reste tranquille", () => {
+    for (const t of [move("courant", "joint"), move("livret", "ldds"), move("courant", null), move("courant", "livret", "expense")]) expect(t.category).toBe("Virement interne");
+    expect(asSaving({ type: "transfer", amount: 1, category: "x", accountId: "courant", toAccountId: "livret" }, null).type).toBe("transfer");
+  });
+  it("s’ajoute à l’épargne sans toucher aux dépenses", () => {
+    const tx = (t: Partial<ReportTx> & { toAccountId?: string }) => asSaving({ id: "1", date: "2026-12-01", description: "x", type: "expense", amount: 100, category: "Courses", accountId: "courant", ...t }, rule);
+    const t = totals([tx({}), tx({ type: "transfer", amount: 400, toAccountId: "livret" }), tx({ type: "transfer", amount: 150, accountId: "livret", toAccountId: "courant" })], (c) => (c === "Épargne" ? "savings" : false));
+    expect([t.expense, t.saved]).toEqual([100, 250]);
+  });
 });

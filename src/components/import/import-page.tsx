@@ -232,14 +232,14 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
               <span className="num w-14 shrink-0 text-sm text-muted">{formatDayShort(r.date)}</span>
               <Tip text={r.label}><span className="min-w-0 flex-1"><span className="block truncate font-medium">{r.description}</span>{r.duplicate ? <Badge><Copy />Déjà importée</Badge> : r.similar ? <Badge tone="warn"><Copy />Ressemble à « {r.similar} »</Badge> : null}<span className="sm:hidden"><Picker {...{ r, c }} onChange={(v, back) => setCategory(i, v, back)} /></span></span></Tip>
               <div className="hidden w-52 shrink-0 sm:block"><Picker {...{ r, c }} onChange={(v, back) => setCategory(i, v, back)} /></div>
-              <Money value={r.amount} sign currency={currency} className={cn("w-24 shrink-0 text-right font-semibold", r.amount > 0 && "text-good")} />
+              <Money value={r.amount} sign currency={currency} className={cn("shrink-0 text-right font-semibold sm:w-24", r.amount > 0 && "text-good")} />
             </li>); })}
           {!shown.length && <li className="flex items-center justify-center gap-2 px-3 py-10 text-muted"><Check className="size-5 text-good" />{view === "unsorted" ? "Tout est classé." : "Rien ici."}</li>}
         </ul>
         {shown.length > limit && <div className="pb-4 text-center"><Button variant="secondary" size="sm" onClick={() => setLimit((l) => l + 300)}>Afficher plus ({shown.length - limit})</Button></div>}
       </Card>
 
-      <div className="sticky bottom-[72px] z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-5 py-3.5 shadow-pop lg:bottom-4">
+      <div data-bottom-bar className="sticky bottom-[72px] z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-5 py-3.5 shadow-pop lg:bottom-4">
         <p className="flex items-center gap-2 text-sm">{unsorted ? <><Tag className="size-4 text-warn" />{plural(unsorted, "opération sans catégorie", "opérations sans catégorie")}. Vous pourrez aussi les classer plus tard.</> : <><Check className="size-4 text-good" />Tout est classé.</>}</p>
         <Button pending={busy} disabled={!chosen.length} onClick={() => { const value = toNumber(exact); if (mode === "set" && value === null) { toast.error("Indiquez le solde exact du compte."); return; } onImport(mode === "set" ? { mode, value: value! } : { mode }); }}>Importer {plural(chosen.length, "opération")}</Button>
       </div>

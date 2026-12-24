@@ -8,7 +8,7 @@ describe("catégories automatiques", () => {
   it.each([
     ["CARTE 28/11/26 CARREFOUR CITY CB*1234", "Alimentation"], ["CB UBER EATS", "Restaurants"], ["CB UBER TRIP", "Transport"],
     ["PRLV SEPA FREE MOBILE", "Abonnements"], ["PRLV SEPA EDF CLIENTS PARTICULIERS", "Logement"], ["CB TOTAL ACCESS 1234", "Transport"],
-    ["PRLV TOTALENERGIES ELECTRICITE", "Logement"], ["CB BUREAU VALLEE", "Autre"], ["CARTE CAFE DE FLORE", "Restaurants"],
+    ["PRLV TOTALENERGIES ELECTRICITE", "Logement"], ["CARTE 15/12 TOTALENERGIES LYON 7", "Transport"], ["CB TOTAL ENERGIES STATION A7", "Transport"], ["PAIEMENT PAR CARTE X1234 TOTALENERGIES 28/11", "Transport"], ["CB BUREAU VALLEE", "Autre"], ["CARTE CAFE DE FLORE", "Restaurants"],
     ["PRLV DGFIP IMPOT", "Impôts"], ["CB AIRBNB", "Voyages"], ["CB AMAZON EU", "Shopping"], ["VIR LIVRET A", "Épargne"],
     ["RETRAIT DAB 12/11", "Retraits"], ["PRLV MAIF", "Assurances"], ["CB PHARMACIE CENTRALE", "Santé"], ["XYZ INCONNU", "Autre"],
     ["PRLV SEPA ORANGE SA", "Abonnements"], ["CB L ORANGE BLEUE", "Sport"], ["COTISATION CARTE VISA", "Frais bancaires"],

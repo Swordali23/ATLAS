@@ -22,6 +22,12 @@ export const useCategories = () => {
   }, [data]);
 };
 
+/** Le nom exact d'abord, puis le début d'un mot : « sport » trouve Sport avant Transport. */
+const rank = (value: string, search: string) => {
+  const v = normalize(value).replace(/^rembourse /, ""), s = normalize(search);
+  return v === s ? 1 : v.startsWith(s) ? 0.8 : v.includes(` ${s}`) ? 0.6 : v.includes(s) ? 0.3 : 0;
+};
+
 /**
  * Liste de catégories avec recherche ; taper un nom inconnu propose de le créer.
  * `refund` présent : une rentrée d'argent peut aussi venir en déduction d'une catégorie de dépense.
@@ -56,7 +62,7 @@ export function CategoryPicker({ kind, value, onChange, trigger, className, comp
         <ChevronDown className="ml-auto size-4 shrink-0 text-muted" />
       </button>
     )}>
-      <Command filter={(v, s) => (normalize(v).includes(normalize(s)) ? 1 : 0)}>
+      <Command filter={rank}>
         <div className="border-b border-line p-2"><Command.Input value={q} onValueChange={setQ} placeholder="Chercher ou créer…" aria-label="Chercher ou créer une catégorie" className="h-9 w-full rounded-lg bg-sunken px-3 outline-none placeholder:text-muted" /></div>
         <Command.List className="max-h-72 overflow-y-auto p-1">
           {of(kind).map((c) => line(c))}

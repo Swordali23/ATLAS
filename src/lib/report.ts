@@ -9,6 +9,14 @@ export const asSpending = <T extends { type: string; amount: number; refund?: bo
 /** Sorte de catégorie d'une opération. */
 export const categoryKind = (t: { type: string; refund?: boolean }) => (t.refund && t.type === "income" ? "expense" : t.type);
 
+export interface SavingsRule { category: string; accounts: Set<string> }
+/** Un virement vers un livret met de l'argent de côté, comme « VIR LIVRET A » lu dans un relevé ; le retour en reprend. */
+export function asSaving<T extends { type: string; amount: number; category: string; accountId?: string; toAccountId?: string | null }>(t: T, rule: SavingsRule | null): T {
+  if (!rule || t.type !== "transfer" || !t.accountId || !t.toAccountId) return t;
+  const from = rule.accounts.has(t.accountId), to = rule.accounts.has(t.toAccountId);
+  return from === to ? t : { ...t, type: "expense", category: rule.category, amount: to ? t.amount : -t.amount };
+}
+
 /** Range `value` dans la liste de `key`. */
 export const push = <K, T>(map: Map<K, T[]>, key: K, value: T) => { const list = map.get(key); if (list) list.push(value); else map.set(key, [value]); };
 

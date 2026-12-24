@@ -25,7 +25,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Premier affichage sans attendre les cours : derniers cours connus d'abord, mise à jour ensuite (0,6 s, même sur un réseau qui ne répond pas)
 - Rapide sur la durée : avec 12 000 opérations, chaque écran répond en moins de 0,4 s
 - Message clair quand Atlas est arrêté, et reprise de la page dès qu'il est relancé
-- Cinq relectures (calculs, interface) : 55 défauts corrigés, chaque règle de calcul couverte par un test
+- Cinq relectures (calculs, interface) et un essai complet par un regard neuf : 70 défauts corrigés, chaque règle de calcul couverte par un test
 
 ## Limites connues
 
@@ -40,6 +40,8 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 
 ## Choix faits
 
+- L'argent mis de côté (catégorie Épargne, virement vers un livret) ne compte ni dans les dépenses ni dans le reste à dépenser.
+- Une vente ou un dividende va par défaut dans les espèces du portefeuille : l'argent reste dans le patrimoine.
 - Pas d'assistant IA intégré : il serait facturé à l'usage, en plus de l'abonnement Claude. Le résumé à copier le remplace, et Atlas n'envoie rien.
 - Pas de section trading : ce serait une application à part.
 

@@ -5,7 +5,7 @@ import { FALLBACK_CATEGORY, SAVINGS_CATEGORY } from "@/lib/categories";
 import { checkExpenses, historyStart } from "@/lib/checks";
 import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthStart, today, toDate, toDay, type Day, type Month } from "@/lib/dates";
 import { round2, sum } from "@/lib/money";
-import { asSpending, byCategory, categoryKind, categoryMonths, joinSplits, coveredMonths, cumulative, monthlySeries, previousPeriod, topMerchants, totals, type ReportTx } from "@/lib/report";
+import { asSaving, asSpending, byCategory, categoryKind, categoryMonths, joinSplits, coveredMonths, cumulative, monthlySeries, previousPeriod, topMerchants, totals, type ReportTx, type SavingsRule } from "@/lib/report";
 import { getRates } from "@/lib/server/market";
 import { prisma } from "@/lib/prisma";
 
@@ -43,6 +43,14 @@ export async function neutralLookup() {
   return (category: string, type: string) => map.get(`${type}:${category}`) ?? false;
 }
 
+/** Livrets et nom actuel de la catégorie Épargne. Absente, ou comptée comme une dépense ordinaire : les virements restent neutres. */
+export async function savingsRule(): Promise<SavingsRule | null> {
+  const [category, accounts] = await Promise.all([
+    prisma.category.findFirst({ where: { slug: SAVINGS_CATEGORY, kind: "expense", isNeutral: true } }), prisma.account.findMany({ where: { type: "savings" }, select: { id: true } }),
+  ]);
+  return category && accounts.length ? { category: category.name, accounts: new Set(accounts.map((a) => a.id)) } : null;
+}
+
 /** Valeur en euros d'un montant tenu dans la devise d'un compte. */
 export async function euroConverter() {
   const rates = await getRates((await prisma.account.findMany({ distinct: ["currency"], select: { currency: true } })).map((a) => a.currency));
@@ -51,13 +59,13 @@ export async function euroConverter() {
 
 /** Opérations d'une période, en euros. Un remboursement y est une dépense négative. */
 export async function loadTx(from: Day, to: Day, accountId?: string): Promise<ReportTx[]> {
-  const euros = await euroConverter();
+  const [euros, savings] = await Promise.all([euroConverter(), savingsRule()]);
   const rows = await prisma.transaction.findMany({
     where: { date: { gte: toDate(from), lte: toDate(to) }, ...(accountId && { accountId }) },
-    select: { id: true, date: true, type: true, refund: true, amount: true, category: true, description: true, accountId: true, splitId: true, account: { select: { currency: true } } },
+    select: { id: true, date: true, type: true, refund: true, amount: true, category: true, description: true, accountId: true, toAccountId: true, splitId: true, account: { select: { currency: true } } },
     orderBy: { date: "asc" },
   });
-  return rows.map(({ account, ...r }) => asSpending({ ...r, amount: euros(r.amount, account.currency), date: toDay(r.date) }));
+  return rows.map(({ account, ...r }) => asSaving(asSpending({ ...r, amount: euros(r.amount, account.currency), date: toDay(r.date) }), savings));
 }
 
 // ─── Budget du mois ──────────────────────────────────────────────────────────
@@ -102,7 +110,8 @@ export async function getBudget(month: Month) {
   const thisMonth = txs.filter((t) => monthOf(t.date) === month);
   const t = totals(thisMonth, isNeutral);
   const pastTotals = past.map((m) => totals(txs.filter((x) => monthOf(x.date) === m), isNeutral));
-  const budgeted = items.filter((c) => c.budget > 0 || c.carry !== 0);
+  // L'épargne prévue compte dans le revenu réparti, pas dans ce qui reste à dépenser.
+  const budgeted = items.filter((c) => (c.budget > 0 || c.carry !== 0) && !c.isNeutral);
   const allocated = sum(items.map((c) => c.budget));
   const available = sum(budgeted.map((c) => c.available));
   const spentInBudget = sum(budgeted.map((c) => c.spent));

@@ -5,14 +5,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeProvider, useTheme } from "next-themes";
 import * as React from "react";
-import { Toaster, toast } from "sonner";
+import { Toaster } from "sonner";
 import { usePrivacy } from "@/components/privacy";
 import { TransactionDialog, type TxDraft } from "@/components/transactions/transaction-dialog";
 import { Tip, TooltipProvider } from "@/components/ui/basics";
 import { Button } from "@/components/ui/button";
 import { ConfirmProvider, Dialog, DialogBody } from "@/components/ui/dialog";
-import { api, refresh, useApi } from "@/lib/client";
-import { plural } from "@/lib/text";
+import { applyDue } from "@/components/recurring/apply";
+import { useApi } from "@/lib/client";
 import type { TxDto } from "@/lib/server/queries";
 import { cn } from "@/lib/utils";
 import { CommandPalette } from "./command-palette";
@@ -66,7 +66,7 @@ function Frame({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (applied.current) return;
     applied.current = true;
-    api<{ applied: number }>("POST", "/api/recurring/apply").then((r) => { if (r.applied) { void refresh(); toast.success(`${plural(r.applied, "échéance enregistrée", "échéances enregistrées")} automatiquement`); } }).catch(() => {});
+    applyDue().catch(() => {});
   }, []);
 
   return (

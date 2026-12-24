@@ -39,7 +39,7 @@ export function investmentsSummary(d: SummaryInput, { today, amounts, labels }: 
     "## Vue d’ensemble",
     [
       ...(amounts ? [`- Valeur : ${formatMoneyRound(d.value)}, pour ${formatMoneyRound(d.cost)} investis`, `- Gain ou perte : ${formatMoneyRound(d.gain)} (${signed(d.gainPercent)})`] : [`- Gain ou perte : ${signed(d.gainPercent)}`]),
-      ...(amounts && d.realized ? [`- Gains déjà encaissés en ventes : ${formatMoneyRound(d.realized)}`] : []),
+      ...(amounts && d.realized ? [`- Gains réalisés sur les ventes : ${formatMoneyRound(d.realized)}`] : []),
       ...(amounts && d.dividends ? [`- Dividendes reçus : ${formatMoneyRound(d.dividends)}`] : []),
       ...(d.value > 0 ? [`- Par type : ${split((h) => TYPES[h.assetType] ?? "Autre")}`, `- Par zone : ${split(regionOf)}`] : []),
     ].join("\n"),

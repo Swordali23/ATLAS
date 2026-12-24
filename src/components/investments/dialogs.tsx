@@ -100,7 +100,8 @@ type OpType = "buy" | "sell" | "dividend";
 export function OperationDialog({ portfolio, holding, initialType = "buy", onOpenChange }: { portfolio: PortfolioDto; holding: HoldingDto | null; initialType?: OpType; onOpenChange: (v: boolean) => void }) {
   const m = useMoney();
   const [type, setType] = React.useState<OpType>(initialType);
-  const [cash, setCash] = React.useState(portfolio.cash > 0);
+  // Une vente laisse l’argent dans le portefeuille, sauf avis contraire : sans cela, il sortirait du patrimoine.
+  const [cashChoice, setCash] = React.useState<boolean | null>(null);
   const [s, set] = useForm(() => ({ symbol: holding?.symbol ?? "", name: holding?.name ?? "", assetType: holding?.assetType ?? "stock", currency: "", quantity: "", price: "", fees: "", date: today(), manual: "" }));
   const owned = portfolio.holdings.find((h) => h.symbol === s.symbol);
   const quote = useQuote(s.symbol, !s.manual && !owned);
@@ -108,10 +109,11 @@ export function OperationDialog({ portfolio, holding, initialType = "buy", onOpe
   const quantity = toNumber(s.quantity) ?? 0, price = toNumber(s.price) ?? 0, fees = toNumber(s.fees) ?? 0;
   const dividend = type === "dividend";
   const total = dividend ? price - fees : type === "buy" ? quantity * price + fees : quantity * price - fees;
+  const cash = cashChoice ?? (type !== "buy" || (currency === portfolio.currency && portfolio.cash > 0 && portfolio.cash >= total));
   const submit = async () => {
     if (!s.symbol.trim() || !s.name.trim()) throw new Error("Choisissez un titre.");
     if (!s.date) throw new Error("Choisissez une date.");
-    await save("POST", "/api/operations", { portfolioId: portfolio.id, type, symbol: s.symbol.trim(), name: s.name.trim(), assetType: s.assetType, currency, quantity: dividend ? 1 : positive(s.quantity, "Quantité"), price: positive(s.price, dividend ? "Montant" : "Prix"), fees: zeroPlus(s.fees, "Frais"), date: s.date, useCash: cash && currency === portfolio.currency, unlisted: !!s.manual });
+    await save("POST", "/api/operations", { portfolioId: portfolio.id, type, symbol: s.symbol.trim(), name: s.name.trim(), assetType: s.assetType, currency, quantity: dividend ? 1 : positive(s.quantity, "Quantité"), price: positive(s.price, dividend ? "Montant" : "Prix"), fees: zeroPlus(s.fees, "Frais"), date: s.date, useCash: cash, unlisted: !!s.manual });
     toast.success({ buy: "Achat enregistré", sell: "Vente enregistrée", dividend: "Dividende enregistré" }[type]);
   };
   return (
@@ -123,7 +125,7 @@ export function OperationDialog({ portfolio, holding, initialType = "buy", onOpe
         <div className="grid grid-cols-2 gap-4"><Field label="Frais" optional><AmountInput suffix={symbolOf(currency)} value={s.fees} onValue={(v) => set({ fees: v })} /></Field><Field label="Date"><Input type="date" value={s.date} max={today()} onChange={(e) => set({ date: e.target.value })} /></Field></div></>}
       {!owned && s.symbol && type === "buy" && <Field label="Devise du prix"><Select value={currency} onChange={(c) => set({ currency: c })} options={CURRENCIES} /></Field>}
       {total > 0 && <p className="flex justify-between rounded-xl bg-sunken px-4 py-3"><span className="text-muted">{type === "buy" ? "Total payé" : "Total reçu"}</span><strong className="num font-semibold">{m.full(total, currency)}</strong></p>}
-      {currency === portfolio.currency && <SwitchRow label={type === "buy" ? "Payer avec les espèces du portefeuille" : "Verser sur les espèces du portefeuille"} hint={`Disponible : ${m.full(portfolio.cash, portfolio.currency)}`} checked={cash} onChange={setCash} />}
+      <SwitchRow label={type === "buy" ? "Payer avec les espèces du portefeuille" : "Verser sur les espèces du portefeuille"} hint={!cash && type !== "buy" ? "Éteint : cet argent ne comptera plus dans votre patrimoine, sauf si vous l’ajoutez à un compte." : `Disponible : ${m.full(portfolio.cash, portfolio.currency)}.${currency === portfolio.currency ? "" : " Converti au taux du jour."}`} checked={cash} onChange={setCash} />
     </FormDialog>
   );
 }

@@ -4,8 +4,8 @@ import { addMonths, currentMonth, isValidDay, monthOf, toDate, toDay } from "@/l
 import { parseAmount, round2 } from "@/lib/money";
 import { ApiError, f, route } from "@/lib/server/api";
 import { checkEntry, moveBalances } from "@/lib/server/ledger";
-import { euroConverter, loadByIds, neutralLookup, ofKind, serializeTx, TX_INCLUDE } from "@/lib/server/queries";
-import { asSpending, coveredMonths, totals, trend } from "@/lib/report";
+import { euroConverter, loadByIds, neutralLookup, ofKind, savingsRule, serializeTx, TX_INCLUDE } from "@/lib/server/queries";
+import { asSaving, asSpending, coveredMonths, totals, trend } from "@/lib/report";
 import { normalize } from "@/lib/text";
 import { prisma } from "@/lib/prisma";
 
@@ -15,16 +15,19 @@ export const GET = route(async ({ query }) => {
   if ((from && !isValidDay(from)) || (to && !isValidDay(to))) throw new ApiError("Période invalide.");
   // Une catégorie ou un commerçant : on montre aussi les autres mois.
   const focus = !!(get("category") || get("q")) && !get("batch") && get("type") !== "transfer";
+  const savings = await savingsRule(), livrets = [...(savings?.accounts ?? [])];
+  const own: Prisma.TransactionWhereInput = { AND: [...(get("category") ? [{ category: get("category") }] : []), ...(get("type") ? [ofKind(get("type")!)] : [])] };
+  // La catégorie Épargne montre aussi les virements vers un livret, qu'elle compte.
+  const saved = savings && get("category") === savings.category && (get("type") ?? "expense") === "expense";
   const where: Prisma.TransactionWhereInput = {
     ...(!focus && (from || to) ? { date: { ...(from && { gte: toDate(from) }), ...(to && { lte: toDate(to) }) } } : {}),
-    ...(get("category") && { category: get("category") }),
-    AND: get("type") ? [ofKind(get("type")!)] : [],
+    AND: [saved ? { OR: [own, { type: "transfer", accountId: { notIn: livrets }, toAccountId: { in: livrets } }, { type: "transfer", accountId: { in: livrets }, toAccountId: { notIn: livrets, not: null } }] } : own],
     ...(get("batch") && { importBatchId: get("batch") }),
     ...(get("account") && { OR: [{ accountId: get("account") }, { toAccountId: get("account") }] }),
   };
   const q = get("q");
   const [found, accounts] = await Promise.all([
-    prisma.transaction.findMany({ where, select: { id: true, date: true, type: true, refund: true, amount: true, category: true, accountId: true, splitTotal: true, ...(q && { description: true, rawLabel: true, notes: true }) }, orderBy: [{ date: "desc" }, { createdAt: "desc" }, { id: "desc" }] }),
+    prisma.transaction.findMany({ where, select: { id: true, date: true, type: true, refund: true, amount: true, category: true, accountId: true, toAccountId: true, splitTotal: true, ...(q && { description: true, rawLabel: true, notes: true }) }, orderBy: [{ date: "desc" }, { createdAt: "desc" }, { id: "desc" }] }),
     prisma.account.findMany({ select: { id: true, currency: true } }),
   ]);
   const currency = new Map(accounts.map((a) => [a.id, a.currency]));
@@ -39,7 +42,7 @@ export const GET = route(async ({ query }) => {
     });
   }
   const euros = await euroConverter();
-  const spending = (t: (typeof all)[number]) => asSpending({ ...t, amount: euros(t.amount, currency.get(t.accountId) ?? "EUR") });
+  const spending = (t: (typeof all)[number]) => asSaving(asSpending({ ...t, amount: euros(t.amount, currency.get(t.accountId) ?? "EUR") }), savings);
   let evolution = null;
   if (focus) {
     // Les douze derniers mois ne bougent pas quand on en choisit un ; plus loin, la fenêtre suit.

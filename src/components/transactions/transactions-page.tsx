@@ -33,7 +33,7 @@ export function TransactionsPage() {
   const path = usePathname();
   const { create } = useTxEditor();
   const confirm = useConfirm();
-  const { of } = useCategories();
+  const { of, find } = useCategories();
   const { data: accounts } = useApi<AccountDto[]>("/api/accounts");
   const accountNames = React.useMemo(() => new Map(accounts?.map((a) => [a.id, a.name])), [accounts]);
 
@@ -100,7 +100,7 @@ export function TransactionsPage() {
             )}
           </div>
           <div className="px-2 pb-3">
-            {days.map(([day, list]) => { const spent = sum(list.map(asSpending).filter((t) => t.type === "expense").map((t) => t.amount)); return (
+            {days.map(([day, list]) => { const spent = sum(list.map(asSpending).filter((t) => t.type === "expense" && !find(t.category, "expense")?.isNeutral).map((t) => t.amount)); return (
               <section key={day}><h2 className="flex justify-between px-3 pb-1 pt-4 font-sans text-sm font-medium text-muted"><span>{formatDayHeading(day)}</span>{list.length > 1 && spent > 0 && <Money value={-spent} sign />}</h2>
                 <ul>{list.map((t) => <TransactionRow key={t.id} tx={t} accounts={accountNames} selected={selected.has(t.id)} onSelect={(v) => setSelected((s) => { const n = new Set(s); if (v) n.add(t.id); else n.delete(t.id); return n; })} />)}</ul></section>); })}
             {data.hasMore && size < MAX && <More busy={isLoading} onMore={() => setSize((s) => Math.min(MAX, s + 200))} />}

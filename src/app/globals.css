@@ -139,3 +139,7 @@
   *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 .recharts-surface:focus, .recharts-wrapper *:focus:not(:focus-visible) { outline: none; }
+
+/* Une barre d'action collée en bas (vérification d'un import) reste cliquable : les notifications passent au-dessus. */
+body:has([data-bottom-bar]) [data-sonner-toaster][data-y-position="bottom"] { bottom: 6.5rem !important; }
+@media (max-width: 1023px) { body:has([data-bottom-bar]) [data-sonner-toaster][data-y-position="bottom"] { bottom: 14rem !important; } }

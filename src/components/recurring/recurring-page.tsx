@@ -12,12 +12,15 @@ import { Button } from "@/components/ui/button";
 import { FormDialog, useConfirm } from "@/components/ui/dialog";
 import { AmountInput, Field, fromNumber, Input, Select, toNumber } from "@/components/ui/fields";
 import { Menu, MenuItem } from "@/components/ui/menu";
+import { categorize, slugNames } from "@/lib/categorize";
 import { errorMessage, save, useApi } from "@/lib/client";
 import { daysBetween, formatDay, formatDayShort, today } from "@/lib/dates";
 import { sum } from "@/lib/money";
-import { FREQUENCIES, monthlyCost, type Detected, type Frequency } from "@/lib/recurring";
+import { dueDates, FREQUENCIES, monthlyCost, type Detected, type Frequency } from "@/lib/recurring";
+import { plural } from "@/lib/text";
 import type { AccountDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
+import { applyDue } from "./apply";
 import { ForecastList, useForecasts } from "./forecast";
 
 export interface RecurringItem { id: string; accountId: string; type: "income" | "expense"; amount: number; description: string; category: string | null; frequency: Frequency; startDate: string; nextDue: string; lastSeen: string | null; isActive: boolean; autoApply: boolean; account: { name: string; currency: string } }
@@ -82,12 +85,17 @@ function RecurringForm({ item, onOpenChange }: { item: RecurringItem | null; onO
   const [type, setType] = React.useState<"expense" | "income">(item?.type ?? "expense");
   const [amount, setAmount] = React.useState(fromNumber(item?.amount));
   const [description, setDescription] = React.useState(item?.description ?? "");
-  const [category, setCategory] = React.useState(item?.category ?? "");
+  const [picked, setCategory] = React.useState(item?.category ?? "");
+  const { all, find } = useCategories();
+  // Tant que rien n’est choisi, la catégorie suit le libellé.
+  const guess = !picked && description.trim().length > 2 ? categorize(description, type, { names: slugNames(all, type) }).category : "";
+  const category = picked || (guess && find(guess, type) ? guess : "");
   const [frequency, setFrequency] = React.useState<Frequency>(item?.frequency ?? "monthly");
   const [date, setDate] = React.useState(item?.nextDue ?? today());
   const [accountChoice, setAccount] = React.useState(item?.accountId ?? "");
   const [auto, setAuto] = React.useState(item?.autoApply ?? false);
   const account = accountChoice || accounts?.[0]?.id || "";
+  const past = auto && date ? dueDates(date, frequency, today()).length : 0;
   const submit = async () => {
     const value = toNumber(amount);
     if (!value || value <= 0) throw new Error("Indiquez un montant supérieur à zéro.");
@@ -97,6 +105,7 @@ function RecurringForm({ item, onOpenChange }: { item: RecurringItem | null; onO
     const base = { type, amount: value, description: description.trim(), category: category || "Autre", frequency, accountId: account, autoApply: auto };
     await save(item ? "PATCH" : "POST", item ? `/api/recurring/${item.id}` : "/api/recurring", item ? { ...base, nextDue: date, ...(date !== item.nextDue && { startDate: date }) } : { ...base, startDate: date });
     toast.success(item ? "Échéance modifiée" : "Échéance ajoutée");
+    if (past) await applyDue();
   };
   return (
     <FormDialog open onOpenChange={onOpenChange} title={item ? "Modifier l’échéance" : "Nouvelle échéance"} submitLabel={item ? "Enregistrer" : "Ajouter"} onSubmit={submit} onDelete={item ? () => confirm({ title: "Supprimer cette échéance ?", text: "Les opérations déjà enregistrées restent en place.", action: "Supprimer", run: async () => { await save("DELETE", `/api/recurring/${item.id}`); onOpenChange(false); } }) : undefined}>
@@ -105,7 +114,7 @@ function RecurringForm({ item, onOpenChange }: { item: RecurringItem | null; onO
       <div className="grid grid-cols-2 gap-4"><Field label="Montant"><AmountInput value={amount} onValue={setAmount} placeholder="0,00" /></Field><Field label="Fréquence"><Select value={frequency} onChange={setFrequency} options={(Object.keys(FREQUENCIES) as Frequency[]).map((k) => ({ value: k, label: FREQUENCIES[k].label }))} /></Field></div>
       <div className="grid gap-4 sm:grid-cols-2"><Field label="Prochaine date" hint={date ? formatDay(date) : undefined}><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field><Field label="Compte"><Select value={account} onChange={setAccount} options={(accounts ?? []).map((a) => ({ value: a.id, label: a.name }))} /></Field></div>
       <Field label="Catégorie"><CategoryPicker kind={type} value={category} onChange={setCategory} /></Field>
-      <SwitchRow label="Enregistrer l’opération automatiquement" hint="À laisser éteint si vous importez vos relevés : l’opération y sera déjà." checked={auto} onChange={setAuto} />
+      <SwitchRow label="Enregistrer l’opération automatiquement" hint={past ? `${plural(past, "opération sera enregistrée", "opérations seront enregistrées")} tout de suite, jusqu’à aujourd’hui.` : "À laisser éteint si vous importez vos relevés : l’opération y sera déjà."} checked={auto} onChange={setAuto} />
     </FormDialog>
   );
 }
