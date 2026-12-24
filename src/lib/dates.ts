@@ -65,6 +65,18 @@ export function monthRange(from: Month, to: Month): Month[] {
   return n < 0 ? [] : Array.from({ length: n + 1 }, (_, i) => addMonths(from, i));
 }
 
+/** Repères d'un axe de mois : sur plusieurs années, janvier (écrit « 2026 ») et au besoin juillet ; sinon un mois sur n. Janvier en fait toujours partie. */
+export function monthTicks(months: Month[], max = 8): Month[] {
+  const january = months.filter((m) => m.endsWith("-01"));
+  if (months.length > 13) {
+    const half = months.filter((m) => m.endsWith("-01") || m.endsWith("-07"));
+    const list = half.length <= max ? half : january, step = Math.ceil(list.length / max);
+    return list.filter((_, i) => i % step === 0);
+  }
+  const step = Math.max(1, Math.ceil(months.length / max)), start = january.length ? months.indexOf(january[0]) % step : 0;
+  return months.filter((_, i) => i % step === start);
+}
+
 const fmt = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("fr-FR", { ...options, timeZone: "UTC" });
 const F = {
   short: fmt({ day: "numeric", month: "short" }),
@@ -86,6 +98,9 @@ export const formatDayLong = (d: Date | string) => first(F.long.format(asDate(d)
 export const formatMonth = (m: Month) => capitalize(F.month.format(toDate(monthStart(m))));
 export const formatMonthName = (m: Month) => F.monthName.format(toDate(monthStart(m)));
 export const formatMonthShort = (m: Month) => F.monthShort.format(toDate(monthStart(m)));
+
+/** Sous un axe : l'année prend la place de janvier. */
+export const formatMonthTick = (m: Month) => (m.endsWith("-01") ? m.slice(0, 4) : formatMonthShort(m));
 
 /** « Aujourd'hui », « Hier » ou « Mardi 22 décembre ». */
 export function formatDayHeading(day: Day, ref = today()): string {

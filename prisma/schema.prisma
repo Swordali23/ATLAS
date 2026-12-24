@@ -46,6 +46,8 @@ model Transaction {
   date          DateTime // jour calendaire, stocké à minuit UTC
   notes         String?
   refund        Boolean      @default(false) // revenu qui vient en déduction de la catégorie de dépense `category`
+  splitId       String? // commun aux parties d'un même paiement réparti entre plusieurs catégories
+  splitTotal    Float? // montant de ce paiement sur le relevé
   importBatchId String?
   importBatch   ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
   createdAt     DateTime     @default(now())
@@ -54,6 +56,7 @@ model Transaction {
   @@index([date])
   @@index([accountId, date])
   @@index([category])
+  @@index([splitId])
 }
 
 model Category {

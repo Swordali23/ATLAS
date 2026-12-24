@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { categorize, slugNames } from "@/lib/categorize";
 import { addDays, daysBetween, toDate, toDay } from "@/lib/dates";
+import { joinSplits } from "@/lib/report";
 import { cleanLabel, fingerprint, markDuplicates } from "@/lib/import";
 import { f, route } from "@/lib/server/api";
 import { prisma } from "@/lib/prisma";
@@ -19,8 +20,9 @@ export const POST = route(async ({ body }) => {
   const existing = accountId && rows.length
     ? await prisma.transaction.findMany({ where: { OR: [{ accountId }, { toAccountId: accountId }], date: { gte: toDate(addDays(dates[0], -4)), lte: toDate(addDays(dates[dates.length - 1], 4)) } } })
     : [];
+  // Un paiement réparti est une seule ligne sur le relevé, du montant d'origine.
   // Un virement compte aussi pour le compte qui le reçoit ; son libellé vient alors de l'autre relevé.
-  const signed = existing.map((t) => { const received = t.type === "transfer" && t.toAccountId === accountId; return { date: toDay(t.date), amount: t.type === "income" || received ? t.amount : -t.amount, label: t.rawLabel ?? t.description, manual: received || !t.importBatchId, description: t.description }; });
+  const signed = joinSplits(existing).map((t) => { const received = t.type === "transfer" && t.toAccountId === accountId; return { date: toDay(t.date), amount: (t.type === "income" || received ? 1 : -1) * (t.splitTotal ?? t.amount), label: t.rawLabel ?? t.description, manual: received || !t.importBatchId, description: t.description }; });
   const duplicate = markDuplicates(rows, signed.map(fingerprint));
   // Saisie à la main ou récurrent déjà passé : même montant, à quelques jours près.
   const manual = signed.filter((t) => t.manual);

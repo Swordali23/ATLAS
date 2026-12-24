@@ -4,6 +4,7 @@ import { Command } from "cmdk";
 import { Check, ChevronDown, Plus, Undo2 } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
+import { useField } from "@/components/ui/fields";
 import { errorMessage, save, useApi } from "@/lib/client";
 import { COLORS } from "@/lib/palette";
 import { normalize } from "@/lib/text";
@@ -28,6 +29,7 @@ export const useCategories = () => {
 export function CategoryPicker({ kind, value, onChange, trigger, className, compact, refund }: { refund?: boolean; kind: "expense" | "income"; value: string; onChange: (name: string, refund: boolean) => void; trigger?: React.ReactNode; className?: string; compact?: boolean }) {
   const [open, setOpen] = React.useState(false);
   const [q, setQ] = React.useState("");
+  const field = useField();
   const { of, all, find } = useCategories();
   const current = find(value, refund ? "expense" : kind);
   const refundable = kind === "income" && refund !== undefined ? of("expense").filter((c) => !c.isNeutral) : [];
@@ -46,7 +48,7 @@ export function CategoryPicker({ kind, value, onChange, trigger, className, comp
   };
   return (
     <Popover open={open} onOpenChange={(v) => { setOpen(v); if (!v) setQ(""); }} className="w-72 p-0" trigger={trigger ?? (
-      <button type="button" aria-label={`Catégorie : ${value || "à choisir"}`} className={cn(compact
+      <button type="button" id={field.id} aria-label={`${field.label ?? "Catégorie"} : ${value || "à choisir"}`} aria-describedby={field.describedBy} className={cn(compact
         ? "flex max-w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm hover:bg-sunken"
         : "flex h-10 w-full items-center gap-2 rounded-lg border border-line-strong/60 bg-surface pl-2 pr-3 text-left hover:border-line-strong", !current && "pl-3", className)}>
         {current && <IconTile icon={current.icon} color={current.color} size="sm" />}

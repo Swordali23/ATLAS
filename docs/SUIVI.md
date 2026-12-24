@@ -7,9 +7,11 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Socle : Next.js 16, React 19, Prisma 6, aucune vulnérabilité connue au dernier `npm audit`
 - Import CSV et Excel de n'importe quelle banque (15 formats testés, dépenses en positif remises à l'endroit), colonnes à la main en secours, doublons, solde, annulation
 - Catégories libres, classement automatique qui apprend, budgets par catégorie avec report
+- Paiement réparti entre plusieurs catégories (`splitId`, `splitTotal`, `joinSplits`) : le solde ne bouge pas, un nouvel import du même relevé reconnaît le paiement
 - Remboursements : une rentrée d'argent peut venir en déduction d'une catégorie de dépense (`refund`, `asSpending`)
 - Bilan d'un mois ou d'une période, abonnements repérés, échéances
 - « À vérifier » et « Où économiser » sur le Bilan, sans IA (`src/lib/checks.ts`) : paiement en double, montant inhabituel, abonnement qui augmente, catégorie au-dessus de sa moyenne, frais bancaires, abonnements semblables, petits achats. « C'est normal » écarte un point. Rappel sur l'Accueil.
+- Bilan sur une année (avec retour aux années passées) : chaque catégorie mois par mois, avec sa moyenne (`categoryMonths`)
 - Résumé des dépenses à copier dans Claude (avec ou sans les montants)
 - Patrimoine : comptes, immobilier, crédits, rapport PDF
 - Investissements : cours, opérations, dividendes, alertes, analyse, assurance vie, résumé à copier dans Claude (avec ou sans les montants)
@@ -21,7 +23,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Sauvegarde, restauration (ancienne version comprise), retour à une copie automatique, reprise de la base d'un autre dossier Atlas, export CSV
 - Téléphone (mise en page), thème sombre, montants masqués
 - Message clair quand Atlas est arrêté, et reprise de la page dès qu'il est relancé
-- Quatre relectures (calculs, interface) : 49 défauts corrigés, chaque règle de calcul couverte par un test
+- Cinq relectures (calculs, interface) : 55 défauts corrigés, chaque règle de calcul couverte par un test
 
 ## Limites connues
 

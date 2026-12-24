@@ -30,7 +30,7 @@ export const GET = route(async ({ query }) => {
     const amount = parseAmount(q);
     all = all.filter((t) => {
       const hay = normalize(`${t.description} ${t.rawLabel ?? ""} ${t.category} ${t.notes ?? ""}`);
-      return (words.length > 0 && words.every((w) => hay.includes(w))) || (amount !== null && Math.abs(t.amount - Math.abs(amount)) < 0.005);
+      return (words.length > 0 && words.every((w) => hay.includes(w))) || (amount !== null && [t.amount, t.splitTotal].some((v) => v !== null && Math.abs(v - Math.abs(amount)) < 0.005));
     });
   }
   const euros = await euroConverter();

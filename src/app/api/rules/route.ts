@@ -17,7 +17,7 @@ export const POST = route(async ({ body }) => {
   return prisma.$transaction(async (tx) => {
     await tx.categoryRule.upsert({ where: { pattern_kind: { pattern, kind } }, update: { category }, create: { pattern, kind, category } });
     if (!applyToExisting) return { updated: 0, pattern };
-    const txs = await tx.transaction.findMany({ where: { type: kind, refund: false, NOT: { category } }, select: { id: true, description: true } });
+    const txs = await tx.transaction.findMany({ where: { type: kind, refund: false, splitId: null, NOT: { category } }, select: { id: true, description: true } });
     const ids = txs.filter((t) => merchantKey(t.description) === pattern).map((t) => t.id);
     let updated = 0;
     for (let i = 0; i < ids.length; i += 500) updated += (await tx.transaction.updateMany({ where: { id: { in: ids.slice(i, i + 500) } }, data: { category } })).count;

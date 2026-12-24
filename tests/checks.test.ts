@@ -31,6 +31,11 @@ describe("paiement en double", () => {
     expect(kinds([tx("2026-11-02", "Retrait DAB", 40, "Retraits"), tx("2026-11-03", "Retrait DAB", 40, "Retraits")])).toEqual([]);
     expect(kinds([tx("2026-11-02", "Vers Livret", 200, "Virement interne"), tx("2026-11-02", "Vers Livret", 200, "Virement interne")])).toEqual([]);
   });
+  it("voit un paiement réparti comme un seul paiement", () => {
+    const parts = [tx("2026-11-12", "Hyper Exemple", 40), tx("2026-11-12", "Hyper Exemple", 40, "Vêtements")];
+    expect(kinds(parts)).toEqual(["double"]);
+    expect(kinds(parts.map((t) => ({ ...t, splitId: "s" })))).toEqual([]);
+  });
   it("ne dit rien si c'est une habitude", () => {
     const lunch = ["2026-09", "2026-10", "2026-11"].flatMap((m) => [tx(`${m}-05`, "Cantine Exemple", 12), tx(`${m}-06`, "Cantine Exemple", 12)]);
     expect(kinds(lunch)).toEqual([]);

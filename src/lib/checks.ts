@@ -2,7 +2,7 @@ import { addDays, addMonths, daysBetween, formatDayShort, monthEnd, monthOf, mon
 import { cleanLabel, isGeneric, merchantKey } from "@/lib/import/labels";
 import { round2, sum } from "@/lib/money";
 import { detectRecurring, FREQUENCIES, monthlyCost, type Detected } from "@/lib/recurring";
-import { coveredMonths, type NeutralLookup, type ReportTx } from "@/lib/report";
+import { coveredMonths, joinSplits, type NeutralLookup, type ReportTx } from "@/lib/report";
 import { normalize } from "@/lib/text";
 
 /** Un point relevé dans les dépenses. `{0}` et `{1}` dans le texte sont remplacés par `amounts`, que l'écran sait masquer. */
@@ -32,8 +32,9 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
   const net = txs.filter((t) => t.type === "expense" && t.date <= end && !isNeutral(t.category, t.type)).sort((a, b) => a.date.localeCompare(b.date));
   const all = net.filter((t) => t.amount > 0);
   const inside = all.filter((t) => t.date >= from);
+  const payments = joinSplits(all);
   const groups = new Map<string, ReportTx[]>();
-  for (const t of all) { const k = merchantKey(t.description); groups.set(k, [...(groups.get(k) ?? []), t]); }
+  for (const t of payments) { const k = merchantKey(t.description); groups.set(k, [...(groups.get(k) ?? []), t]); }
   const link = (p: Record<string, string>, period = true) => `/transactions?${new URLSearchParams({ ...p, type: "expense", ...(period && { du: from, au: to }), ...(account && { compte: account }) })}`;
   const list: Check[] = [];
 
@@ -89,7 +90,7 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
   }
 
   // 3. Prélèvements réguliers : hausses récentes, abonnements à passer en revue, doublons.
-  const recurring = detectRecurring(all.map((t) => ({ ...t, accountId: t.accountId ?? "" })), end);
+  const recurring = detectRecurring(payments.map((t) => ({ ...t, accountId: t.accountId ?? "" })), end);
   const recent = [from, monthStart(addMonths(monthOf(end), -2))].sort()[0];
   for (const d of recurring) {
     if (d.previousAmount === null || d.amount - d.previousAmount < 0.5 || d.amount / d.previousAmount < 1.01) continue;
@@ -118,7 +119,7 @@ export function checkExpenses({ txs, from, to, today, isNeutral, account, names 
   }
   const subscriptions = recurring.filter((d) => names.subscriptions.includes(d.category));
   if (subscriptions.length > 1) { const month = sum(subscriptions.map(cost)); list.push({ id: `subs:${subscriptions.map((d) => d.key).sort().join(",")}`, group: "save", title: `${subscriptions.length} abonnements en cours`, text: `{0} par mois, soit {1} par an : ${listNames(subscriptions.map(label))}. Les utilisez-vous tous ?`, amounts: [month, round2(month * 12)], href: "/recurrents", action: "Voir les abonnements" }); }
-  const small = inside.filter((t) => t.amount < 10);
+  const small = payments.filter((t) => t.date >= from && t.amount < 10);
   const smallTotal = sum(small.map((t) => t.amount));
   if (small.length / Math.max(1, length) >= 10 && smallTotal / Math.max(1, length) >= 40) {
     const by = new Map<string, number>();

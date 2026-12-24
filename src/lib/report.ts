@@ -2,12 +2,26 @@ import { addDays, addMonths, daysBetween, monthEnd, monthOf, monthRange, monthSt
 import { cleanLabel, merchantKey } from "@/lib/import/labels";
 import { round2, sum } from "@/lib/money";
 
-export interface ReportTx { id: string; date: Day; type: string; amount: number; category: string; description: string; accountId?: string }
+export interface ReportTx { id: string; date: Day; type: string; amount: number; category: string; description: string; accountId?: string; splitId?: string | null }
 
 /** Un remboursement est une rentrée d'argent pour le compte, mais une dépense en moins pour le bilan et le budget. */
 export const asSpending = <T extends { type: string; amount: number; refund?: boolean }>(t: T): T => (t.refund && t.type === "income" ? { ...t, type: "expense", amount: -t.amount } : t);
 /** Sorte de catégorie d'une opération. */
 export const categoryKind = (t: { type: string; refund?: boolean }) => (t.refund && t.type === "income" ? "expense" : t.type);
+
+/** Un paiement réparti entre plusieurs catégories redevient une seule ligne, dans sa plus grosse catégorie. Pour tout ce qui regarde le paiement et non la catégorie. */
+export function joinSplits<T extends { amount: number; category: string; splitId?: string | null }>(txs: T[]): T[] {
+  const groups = new Map<string, T[]>();
+  for (const t of txs) if (t.splitId) groups.set(t.splitId, [...(groups.get(t.splitId) ?? []), t]);
+  const seen = new Set<string>();
+  return txs.flatMap((t) => {
+    if (!t.splitId) return [t];
+    if (seen.has(t.splitId)) return [];
+    seen.add(t.splitId);
+    const parts = groups.get(t.splitId)!;
+    return [{ ...t, amount: sum(parts.map((p) => p.amount)), category: parts.reduce((a, p) => (p.amount > a.amount ? p : a)).category }];
+  });
+}
 
 /** Catégorie hors dépenses et revenus ; « savings » pour l'argent mis de côté. */
 export interface NeutralLookup { (category: string, type: string): boolean | "savings" }
@@ -46,12 +60,14 @@ export function byCategory(txs: ReportTx[], type: "expense" | "income", isNeutra
 }
 
 export function topMerchants(txs: ReportTx[], isNeutral: NeutralLookup, limit = 8): MerchantTotal[] {
-  const map = new Map<string, MerchantTotal>();
+  const map = new Map<string, MerchantTotal>(), splits = new Set<string>();
   for (const t of txs) {
     if (t.type !== "expense" || isNeutral(t.category, t.type)) continue;
     const key = merchantKey(t.description);
     const m = map.get(key) ?? { key, name: cleanLabel(t.description), total: 0, count: 0, category: t.category };
-    m.total = round2(m.total + t.amount); m.count++;
+    m.total = round2(m.total + t.amount);
+    if (!t.splitId || !splits.has(t.splitId)) m.count++;
+    if (t.splitId) splits.add(t.splitId);
     map.set(key, m);
   }
   return [...map.values()].filter((m) => m.total > 0).sort((a, b) => b.total - a.total).slice(0, limit);
@@ -64,6 +80,27 @@ export function monthlySeries(txs: ReportTx[], from: Month, to: Month, isNeutral
   const groups = new Map<Month, ReportTx[]>();
   for (const t of txs) { const m = monthOf(t.date); groups.set(m, [...(groups.get(m) ?? []), t]); }
   return monthRange(from, to).map((month) => ({ month, ...totals(groups.get(month) ?? [], isNeutral) }));
+}
+
+export interface MonthTable { months: Month[]; rows: { name: string; amounts: number[]; total: number; average: number | null }[]; totals: number[] }
+
+/** Chaque catégorie de dépense, mois par mois. Sans les mois à venir ni ceux d'avant la première opération. Moyenne sur les mois terminés et renseignés. */
+export function categoryMonths(txs: ReportTx[], from: Month, to: Month, now: Month, isNeutral: NeutralLookup): MonthTable | null {
+  const covered = [...coveredMonths(txs)].sort();
+  if (!covered.length) return null;
+  const last = to < now || covered[covered.length - 1] > now ? to : now;
+  const months = monthRange(covered[0] > from ? covered[0] : from, last);
+  if (months.length < 2) return null;
+  const at = new Map(months.map((m, i) => [m, i])), map = new Map<string, number[]>();
+  for (const t of txs) {
+    const i = at.get(monthOf(t.date));
+    if (t.type !== "expense" || i === undefined || isNeutral(t.category, t.type)) continue;
+    const row = map.get(t.category) ?? months.map(() => 0);
+    row[i] = round2(row[i] + t.amount); map.set(t.category, row);
+  }
+  const done = months.flatMap((m, i) => (m < now && covered.includes(m) ? [i] : []));
+  const rows = [...map].map(([name, amounts]) => ({ name, amounts, total: sum(amounts), average: done.length ? round2(sum(done.map((i) => amounts[i])) / done.length) : null })).sort((a, b) => b.total - a.total);
+  return rows.length ? { months, rows, totals: months.map((_, i) => sum(rows.map((r) => r.amounts[i]))) } : null;
 }
 
 /** Dépenses cumulées jour par jour. */
