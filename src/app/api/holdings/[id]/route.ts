@@ -7,6 +7,6 @@ export const PATCH = route(async ({ params, patch }) => {
   const old = await prisma.holding.findUniqueOrThrow({ where: { id: params.id } });
   // Autre titre : le dernier cours connu ne le concerne plus.
   const changed = data.symbol !== undefined && data.symbol !== old.symbol;
-  return prisma.holding.update({ where: { id: params.id }, data: { ...data, ...(changed && { lastPrice: null, lastCurrency: null, lastPriceAt: null }) } });
+  return prisma.holding.update({ where: { id: params.id }, data: { ...data, ...(changed && { lastPrice: null, lastCurrency: null, lastPriceAt: null, sector: null }) } });
 });
 export const DELETE = route(async ({ params }) => { await prisma.holding.delete({ where: { id: params.id } }); });

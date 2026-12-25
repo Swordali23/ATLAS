@@ -2,65 +2,42 @@
 
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
-import { mutate } from "swr";
 import { ChartTable, Legend, ProjectionChart } from "@/components/charts";
 import { Page } from "@/components/layout/page";
 import { Money, useMoney } from "@/components/privacy";
 import { Badge, Card, ErrorState, Segmented, Skeleton } from "@/components/ui/basics";
 import { AmountInput, Field, fromNumber, Input, Select, toNumber } from "@/components/ui/fields";
-import { api, refresh, replaceUrl, useApi } from "@/lib/client";
+import { refresh, replaceUrl, useApi } from "@/lib/client";
 import { currentMonth, today } from "@/lib/dates";
 import { borrowable, monthlyPayment, schedule } from "@/lib/loans";
 import { formatPercent, sum } from "@/lib/money";
 import { project, requiredMonthly } from "@/lib/projection";
 import type { NetWorthDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
+import { OutlookView } from "./outlook-view";
+import { Fix, num, useSaved, wrongs, type Form } from "./shared";
 
-type Tab = "immobilier" | "epargne" | "retraite";
-type Form = Record<string, string>;
+type Tab = "patrimoine" | "immobilier" | "epargne" | "retraite";
 interface Average { average: { income: number; expense: number; net: number } }
 
 export function SimulatorsPage() {
   const params = useSearchParams();
-  const tab = (["epargne", "retraite"].includes(params.get("vue") ?? "") ? params.get("vue") : "immobilier") as Tab;
+  const tab = (["immobilier", "epargne", "retraite"].includes(params.get("vue") ?? "") ? params.get("vue") : "patrimoine") as Tab;
   const { data: net, error: e1 } = useApi<NetWorthDto>("/api/networth");
   const { data: a, error: e2 } = useApi<Average>("/api/analysis");
   const { data: mortgage, error: e3 } = useApi<{ value: Form | null }>("/api/settings?key=mortgage");
   const { data: retirement, error: e4 } = useApi<{ value: Form | null }>("/api/settings?key=retirement");
-  const ready = net && a && mortgage && retirement, error = e1 ?? e2 ?? e3 ?? e4;
+  const { data: saved, error: e5 } = useApi<{ value: Form | null }>("/api/settings?key=outlook");
+  const ready = net && a && mortgage && retirement && saved, error = e1 ?? e2 ?? e3 ?? e4 ?? e5;
   return (
     <Page title="Simulateurs" intro="Changez une valeur, le résultat suit. Vos réglages sont retenus.">
-      <Segmented<Tab> label="Simulateur" value={tab} onChange={(v) => replaceUrl(`/simulateurs?vue=${v}`)} options={[{ value: "immobilier", label: "Achat immobilier" }, { value: "epargne", label: "Épargne" }, { value: "retraite", label: "Retraite" }]} />
-      {!ready && error ? <Card><ErrorState error={error} retry={() => void refresh()} /></Card> : !ready ? <Skeleton className="h-[32rem] rounded-2xl" /> : tab === "immobilier" ? <Mortgage saved={mortgage.value} income={a.average.income} /> : <Projection key={tab} kind={tab} saved={retirement.value} start={Math.max(0, net.net - net.realEstate + net.debts)} monthly={Math.max(0, a.average.net)} expense={a.average.expense} />}
+      <Segmented<Tab> label="Simulateur" value={tab} onChange={(v) => replaceUrl(`/simulateurs?vue=${v}`)} options={[{ value: "patrimoine", label: "Mon patrimoine" }, { value: "immobilier", label: "Achat immobilier" }, { value: "epargne", label: "Épargne" }, { value: "retraite", label: "Retraite" }]} />
+      {!ready && error ? <Card><ErrorState error={error} retry={() => void refresh()} /></Card> : !ready ? <Skeleton className="h-[32rem] rounded-2xl" /> : tab === "patrimoine" ? <OutlookView saved={saved.value} net={net} average={a.average} /> : tab === "immobilier" ? <Mortgage saved={mortgage.value} income={a.average.income} /> : <Projection key={tab} kind={tab} saved={retirement.value} start={Math.max(0, net.net - net.realEstate - net.others + net.debts)} monthly={Math.max(0, a.average.net)} expense={a.average.expense} />}
     </Page>
   );
 }
 
-/** Formulaire dont les valeurs sont enregistrées, avec un petit délai. */
-function useSaved(key: "mortgage" | "retirement", saved: Form | null, defaults: Form) {
-  const [form, setForm] = React.useState<Form>(() => ({ ...defaults, ...saved }));
-  const waiting = React.useRef<Form | null>(null);
-  const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
-  const store = React.useCallback(() => { clearTimeout(timer.current); if (waiting.current) api("PUT", "/api/settings", { key, value: waiting.current }).catch(() => {}); waiting.current = null; }, [key]);
-  // Changer d'onglet ou de page juste après une frappe ne perd rien.
-  React.useEffect(() => store, [store]);
-  const set = (changes: Form) => {
-    const value = { ...form, ...changes };
-    setForm(value);
-    waiting.current = value;
-    void mutate(`/api/settings?key=${key}`, { value }, false);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(store, 600);
-  };
-  return [form, set] as const;
-}
-const num = (s: string, max = 1e10) => Math.min(max, Math.max(0, toNumber(s) ?? 0));
-/** Ce qui empêche de calculer avec cette valeur, ou rien. Jamais de correction en silence. */
-const problem = (s: string, max = 1e10, unit = "") => { if (!s.trim()) return null; const n = toNumber(s); return n === null || n < 0 ? "Nombre non valide" : n > max ? `${max.toLocaleString("fr-FR")}${unit && ` ${unit}`} au maximum` : null; };
-const wrongs = (s: Form, limits: Record<string, [number, string] | []>): Record<string, string | null> => Object.fromEntries(Object.entries(limits).map(([k, [max, unit]]) => [k, problem(s[k] ?? "", max, unit)]));
 const Row = ({ label, children, strong }: { label: React.ReactNode; children: React.ReactNode; strong?: boolean }) => <div className={cn("flex items-baseline justify-between gap-4 py-2", strong && "border-t border-line pt-3 font-semibold")}><dt className={strong ? "" : "text-muted"}>{label}</dt><dd className="num font-semibold">{children}</dd></div>;
-
-const Fix = () => <Card className="grid min-h-48 place-items-center p-6 text-center text-muted">Corrigez la valeur signalée pour voir le résultat.</Card>;
 
 /** Tableau d'amortissement, une ligne par année. */
 function byYear(loan: number, rate: number, insurance: number, months: number) {

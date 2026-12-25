@@ -98,11 +98,14 @@ export function Segmented<T extends string>({ value, onChange, options, label, c
     onChange(options[next].value);
     (e.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
   };
+  // Sur un petit écran, le choix actif peut être hors du cadre.
+  const box = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => { const el = box.current, on = el?.querySelector<HTMLElement>("[aria-checked=true]"); if (el && on && el.scrollWidth > el.clientWidth) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; }, [value]);
   return (
-    <div role="radiogroup" aria-label={label} className={cn("inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-sunken p-1", className)}>
+    <div ref={box} role="radiogroup" aria-label={label} className={cn("relative inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-sunken p-1", className)}>
       {options.map((o, i) => (
         <button key={o.value} type="button" role="radio" aria-checked={value === o.value} tabIndex={value === o.value ? 0 : -1} onClick={() => onChange(o.value)} onKeyDown={(e) => move(e, i)}
-          className={cn("flex-1 whitespace-nowrap rounded-lg font-medium transition-colors", size === "sm" ? "px-2.5 py-1 text-sm" : "px-3.5 py-1.5", value === o.value ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink")}>{o.label}</button>
+          className={cn("flex-1 whitespace-nowrap rounded-lg font-medium transition-colors", size === "sm" ? "px-2.5 py-1 text-sm" : "px-2.5 py-1.5 sm:px-3.5", value === o.value ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink")}>{o.label}</button>
       ))}
     </div>
   );

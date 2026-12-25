@@ -21,6 +21,7 @@ import { plural } from "@/lib/text";
 import type { AccountDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
 import { applyDue } from "./apply";
+import { RecurringCalendar, YearAhead } from "./calendar";
 import { ForecastList, useForecasts } from "./forecast";
 
 export interface RecurringItem { id: string; accountId: string; type: "income" | "expense"; amount: number; euros: number; description: string; category: string | null; frequency: Frequency; startDate: string; nextDue: string; lastSeen: string | null; isActive: boolean; autoApply: boolean; account: { name: string; currency: string } }
@@ -52,6 +53,8 @@ export function RecurringPage() {
             {incoming > 0 && <div><p className="text-sm text-muted">Il reste pour vivre et épargner</p><p className={cn("text-xl font-semibold", incoming < out && "text-bad")}>{m.round(incoming - out)}</p></div>}
           </Card>}
           <ForecastList />
+          {active.length > 0 && <RecurringCalendar items={active} />}
+          <YearAhead items={active} />
           {data.detected.length > 0 && <Card><CardHeader title={<span className="flex items-center gap-2"><Sparkles className="size-5 text-ochre" />Repérés dans vos opérations</span>} hint="Confirmez ceux que vous voulez suivre." />
             <ul className="px-2 py-3">{data.detected.map((d) => <Line {...{ ...d, key: undefined }} key={d.key} wide right={<div className="flex w-full gap-1 pl-12 sm:w-auto sm:pl-0"><Button size="sm" variant="soft" pending={busy === d.key} disabled={busy !== null} onClick={() => accept(d)}><Check />Suivre</Button><Button size="icon-sm" variant="ghost" aria-label={`Ignorer ${d.description}`} disabled={busy !== null} onClick={() => act(() => save("POST", "/api/recurring/dismiss", { key: d.key }), "Ignoré")}><X /></Button></div>}
               note={<>{d.count} fois, dernière le {formatDayShort(d.lastDate)}{d.previousAmount !== null && d.amount > d.previousAmount && <Badge tone="warn" className="ml-2"><ArrowUpRight />Était à {m.full(d.previousAmount)}</Badge>}</>} />)}</ul></Card>}

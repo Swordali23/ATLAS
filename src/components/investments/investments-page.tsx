@@ -3,7 +3,7 @@
 import { BellRing, CalendarClock, ClipboardCopy, CloudOff, Ellipsis, HandCoins, Pencil, Plus, RefreshCw, ShieldCheck, TrendingUp } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import * as React from "react";
-import { ChartTable, MonthBars, NetCurve, Sparkline } from "@/components/charts";
+import { ChartTable, CompareChart, Legend, MonthBars, NetCurve, Sparkline } from "@/components/charts";
 import { CopyDialog } from "@/components/copy-dialog";
 import { Dot } from "@/components/icon";
 import { Page } from "@/components/layout/page";
@@ -13,23 +13,27 @@ import { Button } from "@/components/ui/button";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { replaceUrl, useApi } from "@/lib/client";
 import { formatDay, formatDayShort, formatMonth, today } from "@/lib/dates";
+import { comparison, INDEXES, type IndexKey } from "@/lib/performance";
 import { lifeInsurance } from "@/lib/holdings";
 import { formatMoneyRound, formatPercent, formatPrice, sum } from "@/lib/money";
 import { PORTFOLIO_LABELS } from "@/lib/portfolios";
 import { investmentsSummary } from "@/lib/summary";
 import { plural } from "@/lib/text";
+import type { PerformanceDto } from "@/lib/server/performance";
 import type { HoldingDto, InvestmentsDto, NetWorthDto, PortfolioDto } from "@/lib/server/wealth";
 import { cn } from "@/lib/utils";
 import { AnalysisView } from "./analysis-view";
+import { FeesView } from "./fees-view";
 import { HoldingDialog, OperationDialog, PortfolioDialog } from "./dialogs";
+import { TaxCard } from "./tax-card";
 import { HoldingPanel, OperationList, SOURCE_NOTE } from "./holding-panel";
 
-type View = "portefeuilles" | "dividendes" | "analyse";
+type View = "portefeuilles" | "dividendes" | "analyse" | "frais";
 type Open = { kind: "portfolio"; portfolio: PortfolioDto | null } | { kind: "holding" | "operation" | "panel"; portfolio: PortfolioDto; holding: HoldingDto | null } | null;
 
 export function InvestmentsPage() {
   const params = useSearchParams(), path = usePathname();
-  const view = (["dividendes", "analyse"].includes(params.get("vue") ?? "") ? params.get("vue") : "portefeuilles") as View;
+  const view = (["dividendes", "analyse", "frais"].includes(params.get("vue") ?? "") ? params.get("vue") : "portefeuilles") as View;
   const m = useMoney();
   const { data, error, mutate, isValidating } = useApi<InvestmentsDto>("/api/investments", { refreshInterval: 120_000 });
   const [open, setOpen] = React.useState<Open>(null);
@@ -59,8 +63,8 @@ export function InvestmentsPage() {
           </Card>
           {data.refreshing ? null : data.offline ? <Notice tone="warn" icon={CloudOff}>Les cours ne sont pas accessibles pour le moment. Atlas affiche les derniers prix connus ; la courbe d’évolution reviendra avec la connexion.</Notice> : data.missing.length > 0 && <Notice tone="warn" icon={CloudOff}>Pas de cours pour {data.missing.join(", ")}. Vérifiez le symbole, ou fixez le prix vous-même.</Notice>}
           {data.missingRates.length > 0 && <Notice tone="warn" icon={CloudOff}>Taux de change indisponible pour {data.missingRates.join(", ")} : ces montants sont comptés un pour un.</Notice>}
-          <Segmented<View> label="Vue" value={view} onChange={(v) => replaceUrl(v === "portefeuilles" ? path : `${path}?vue=${v}`)} options={[{ value: "portefeuilles", label: "Portefeuilles" }, { value: "dividendes", label: "Dividendes" }, { value: "analyse", label: "Analyse" }]} />
-          {view === "analyse" ? <AnalysisView /> : view === "dividendes" ? <DividendsView /> : <><Evolution />{data.portfolios.map((p) => <PortfolioCard key={p.id} p={p} onOpen={(kind, holding) => setOpen(kind === "portfolio" ? { kind, portfolio: p } : { kind, portfolio: p, holding })} />)}</>}
+          <Segmented<View> label="Vue" value={view} onChange={(v) => replaceUrl(v === "portefeuilles" ? path : `${path}?vue=${v}`)} options={[{ value: "portefeuilles", label: "Portefeuilles" }, { value: "dividendes", label: "Dividendes" }, { value: "analyse", label: "Analyse" }, { value: "frais", label: "Frais et impôts" }]} />
+          {view === "analyse" ? <AnalysisView /> : view === "frais" ? <><FeesView data={data} /><TaxCard data={data} /></> : view === "dividendes" ? <DividendsView /> : <><Movers data={data} /><Evolution />{data.portfolios.map((p) => <PortfolioCard key={p.id} p={p} onOpen={(kind, holding) => setOpen(kind === "portfolio" ? { kind, portfolio: p } : { kind, portfolio: p, holding })} />)}</>}
         </>
       )}
       {copying && data && <CopyDialog build={(amounts) => investmentsSummary(data, { today: today(), amounts, labels: PORTFOLIO_LABELS })} onOpenChange={setCopying} />}
@@ -75,13 +79,46 @@ export function InvestmentsPage() {
 /** Valeur des placements mois par mois. Rien à montrer tant qu'il n'y a pas quelques mois. */
 function Evolution() {
   const m = useMoney();
+  const [mode, setMode] = React.useState<"valeur" | "performance">("valeur");
   const { data: net, error } = useApi<NetWorthDto>("/api/networth");
   if (!net && !error) return <Skeleton className="h-[21rem] rounded-2xl" />;
   const first = net?.history.findIndex((d) => d.investments > 0) ?? -1;
   const data = first < 0 ? [] : net!.history.slice(first);
   // Sans les cours passés, la courbe serait plate et fausse.
   if (data.length < 3 || (net?.offline && !net.refreshing)) return null;
-  return <Card><CardHeader title="Évolution" hint="Valeur de tous vos placements, versements compris." /><div className="px-3 pt-4 sm:px-5"><NetCurve data={data} field="investments" height={220} /></div><ChartTable className="pt-2" caption="Valeur des placements par mois" head={["Mois", "Valeur"]} rows={[...data].reverse().map((d) => [formatMonth(d.month), m.round(d.investments)])} /></Card>;
+  const choice = <Segmented<"valeur" | "performance"> size="sm" label="Courbe" value={mode} onChange={setMode} options={[{ value: "valeur", label: "Valeur" }, { value: "performance", label: "Performance" }]} />;
+  if (mode === "performance") return <PerformanceCard choice={choice} />;
+  return <Card><CardHeader title="Évolution" hint="Valeur de tous vos placements, versements compris.">{choice}</CardHeader><div className="px-3 pt-4 sm:px-5"><NetCurve data={data} field="investments" height={220} /></div><ChartTable className="pt-2" caption="Valeur des placements par mois" head={["Mois", "Valeur"]} rows={[...data].reverse().map((d) => [formatMonth(d.month), m.round(d.investments)])} /></Card>;
+}
+
+const SPANS = { "12": "1 an", "36": "3 ans", all: "Tout" } as const;
+/** Performance hors versements, face à un indice. */
+function PerformanceCard({ choice }: { choice: React.ReactNode }) {
+  const { data, error, mutate } = useApi<PerformanceDto>("/api/performance");
+  const [index, setIndex] = React.useState<IndexKey>("monde");
+  const [span, setSpan] = React.useState<keyof typeof SPANS>("12");
+  const name = INDEXES[index].name, all = data?.points ?? [];
+  const points = comparison(span === "all" ? all : all.slice(-Number(span) - 1), index), last = points.at(-1);
+  const spans = (Object.keys(SPANS) as (keyof typeof SPANS)[]).filter((s) => s === "all" || all.length > Number(s) + 1), gap = last ? (Math.round(last.own * 1000) - Math.round(last.index * 1000)) / 1000 : 0;
+  return (
+    <Card><CardHeader title="Performance" hint="Sans l’effet de vos versements : ce que vos titres cotés ont fait, dividendes reçus compris.">{choice}</CardHeader>
+      {error && !data ? <ErrorState error={error} retry={() => mutate()} /> : !data || (data.refreshing && points.length < 2) ? <Skeleton className="m-5 h-64" /> : points.length < 2 || !last ? <p className="px-5 pb-5 pt-4 text-muted">Il faut au moins deux mois de cours pour comparer. Vérifiez votre connexion, ou revenez le mois prochain.</p> : <>
+        <div className="flex flex-wrap gap-2 px-5 pt-4"><Segmented<IndexKey> size="sm" label="Indice" value={index} onChange={setIndex} options={(Object.keys(INDEXES) as IndexKey[]).map((k) => ({ value: k, label: INDEXES[k].name }))} />{spans.length > 1 && <Segmented size="sm" label="Durée" value={spans.includes(span) ? span : "all"} onChange={setSpan} options={spans.map((s) => ({ value: s, label: SPANS[s] }))} />}</div>
+        <p className="px-5 pt-4"><strong className="font-semibold">{formatPercent(last.own, { sign: true })}</strong> pour vous, <strong className="font-semibold">{formatPercent(last.index, { sign: true })}</strong> pour le {name} depuis {formatMonth(points[0].month).toLowerCase()}. <span className={cn("font-medium", gap >= 0 ? "text-good" : "text-bad")}>{Math.abs(gap) < 0.001 ? "Vous faites jeu égal." : `${formatPercent(Math.abs(gap), { digits: 1 }).replace("%", gap >= 0 ? "points d’avance" : "points de retard")}.`}</span></p>
+        <div className="px-3 pt-3 sm:px-5"><CompareChart data={points} names={["Vos placements", name]} /></div>
+        <Legend className="px-5 pb-2 pt-1" items={[{ name: "Vos placements", color: "var(--primary)" }, { name, color: "var(--ochre)" }]} />
+        {data.undated > 0 && <p className="px-5 pb-2 text-sm text-muted">{data.undated === 1 ? "Une position n’a pas de date d’achat : le calcul la suppose détenue" : `${data.undated} positions n’ont pas de date d’achat : le calcul les suppose détenues`} depuis le début.</p>}
+        <ChartTable caption={`Performance cumulée, vos placements et ${name}`} head={["Mois", "Vous", name]} rows={[...points].reverse().map((d) => [formatMonth(d.month), formatPercent(d.own, { sign: true }), formatPercent(d.index, { sign: true })])} /></>}
+    </Card>
+  );
+}
+
+/** Les plus fortes variations de la dernière séance, quand il y a assez de lignes pour s'y perdre. */
+function Movers({ data }: { data: InvestmentsDto }) {
+  const lines = [...new Map(data.portfolios.flatMap((p) => p.holdings).filter((h) => h.changePercent !== null && Math.abs(h.changePercent) >= 0.0005).map((h) => [h.symbol, h])).values()].sort((a, b) => b.changePercent! - a.changePercent!);
+  if (lines.length < 8) return null;
+  const shown = [...lines.slice(0, 2), ...lines.slice(-2)];
+  return <Card className="p-5"><h2 className="font-semibold">Plus fortes variations du jour</h2><ul className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4">{shown.map((h) => <li key={h.symbol} className="min-w-0"><p className="truncate text-sm text-muted">{h.name}</p><p className={cn("num text-lg font-semibold", h.changePercent! > 0 ? "text-good" : "text-bad")}>{formatPercent(h.changePercent!, { sign: true })}</p></li>)}</ul></Card>;
 }
 
 function PortfolioCard({ p, onOpen }: { p: PortfolioDto; onOpen: (kind: "portfolio" | "holding" | "operation" | "panel", h: HoldingDto | null) => void }) {

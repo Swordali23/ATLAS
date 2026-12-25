@@ -10,7 +10,7 @@ import { resetSeed } from "@/lib/server/seed";
 import { prisma } from "@/lib/prisma";
 
 // Dans l'ordre des dépendances : un parent est toujours créé avant ses enfants.
-const TABLES = ["Setting", "Category", "Budget", "CategoryRule", "BudgetCategory", "Account", "ImportBatch", "Transaction", "RecurringTransaction", "SavingsGoal", "Portfolio", "AssuranceVie", "Holding", "InvestmentTransaction", "PriceAlert", "Loan", "RealEstate", "Snapshot"] as const;
+const TABLES = ["Setting", "Category", "Budget", "CategoryRule", "BudgetCategory", "Account", "ImportBatch", "Transaction", "RecurringTransaction", "SavingsGoal", "Portfolio", "AssuranceVie", "Holding", "InvestmentTransaction", "PriceAlert", "Loan", "RealEstate", "Asset", "Snapshot"] as const;
 type Table = (typeof TABLES)[number];
 type Row = Record<string, unknown>;
 export type Dump = Partial<Record<Table, Row[]>>;

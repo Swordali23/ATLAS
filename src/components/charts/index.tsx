@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatDay, formatDayShort, formatMonth, formatMonthShort, formatMonthTick, monthTicks } from "@/lib/dates";
+import { formatPercent } from "@/lib/money";
 import { useMoney } from "@/components/privacy";
 import { cn } from "@/lib/utils";
 
@@ -60,30 +61,31 @@ export const STRATA = [
   { key: "cash", name: "Liquidités", color: "var(--stratum-1)" },
   { key: "investments", name: "Placements", color: "var(--stratum-2)" },
   { key: "realEstate", name: "Immobilier", color: "var(--stratum-3)" },
+  { key: "others", name: "Autres biens", color: "var(--stratum-4)" },
 ] as const;
 
 /** Avec des crédits, le net passe au milieu des couches : il lui faut sa ligne. */
 export const NET_LINE = "var(--ochre)";
 export const debtLegend = [{ name: "Crédits", color: "var(--stratum-debt)" }, { name: "Net", color: NET_LINE }];
 
-export interface StrataPoint { month: string; cash: number; investments: number; realEstate: number; debts: number; net: number; estimated?: boolean }
+export interface StrataPoint { month: string; cash: number; investments: number; realEstate: number; others: number; debts: number; net: number; estimated?: boolean }
 
 /** Le relief du patrimoine : les couches s'empilent, les dettes creusent sous la surface. */
-export function Relief({ data, height = 260 }: { data: StrataPoint[]; height?: number }) {
+export function Relief({ data, height = 260, name = "Patrimoine net" }: { data: StrataPoint[]; height?: number; name?: string }) {
   const m = useMoney(), axisY = useAxis();
   const rows = data.map((d) => ({ ...d, below: -d.debts }));
   const layers = [...STRATA].reverse().filter((s) => data.some((d) => d[s.key] > 0));
   const debts = data.some((d) => d.debts > 0);
   return (
-    <Frame height={height} label={`Évolution du patrimoine net, de ${m.round(data[0]?.net ?? 0)} à ${m.round(data.at(-1)?.net ?? 0)}`}>
+    <Frame height={height} label={`Évolution : ${name.toLowerCase()}, de ${m.round(data[0]?.net ?? 0)} à ${m.round(data.at(-1)?.net ?? 0)}`}>
       <ComposedChart data={rows} stackOffset="sign" margin={{ top: 12, right: 14, bottom: 0, left: 0 }}>
         <CartesianGrid syncWithTicks vertical={false} stroke="var(--grid)" />
         <XAxis dataKey="month" {...axis} tickFormatter={formatMonthTick} ticks={monthTicks(rows.map((d) => d.month))} interval="equidistantPreserveStart" />
-        <YAxis {...axis} width={62} {...axisY(data.flatMap((d) => [Math.max(0, d.cash) + d.investments + d.realEstate, d.net, -d.debts]))} />
+        <YAxis {...axis} width={62} {...axisY(data.flatMap((d) => [Math.max(0, d.cash) + d.investments + d.realEstate + d.others, d.net, -d.debts]))} />
         <Tooltip cursor={cursorLine} content={({ active, label }: TipProps) => {
           const d = data.find((x) => x.month === label);
           if (!active || !d) return null;
-          return <TipBox title={formatMonth(d.month)} footer={d.estimated ? "Reconstitué à partir de vos opérations" : undefined} rows={[...STRATA.filter((s) => d[s.key] !== 0).map((s) => ({ name: s.name, value: m.round(d[s.key]), color: s.color })), ...(d.debts ? [{ name: "Crédits", value: m.round(-d.debts), color: "var(--stratum-debt)" }] : []), { name: "Patrimoine net", value: m.round(d.net), strong: true, color: debts ? NET_LINE : undefined }]} />;
+          return <TipBox title={formatMonth(d.month)} footer={d.estimated ? "Reconstitué à partir de vos opérations" : undefined} rows={[...STRATA.filter((s) => d[s.key] !== 0).map((s) => ({ name: s.name, value: m.round(d[s.key]), color: s.color })), ...(d.debts ? [{ name: "Crédits", value: m.round(-d.debts), color: "var(--stratum-debt)" }] : []), { name, value: m.round(d.net), strong: true, color: debts ? NET_LINE : undefined }]} />;
         }} />
         {layers.map((s) => <Area key={s.key} dataKey={s.key} name={s.name} stackId="s" type="monotone" stroke="var(--surface)" strokeWidth={2} fill={s.color} fillOpacity={1} isAnimationActive={false} activeDot={false} />)}
         {debts && <Area dataKey="below" name="Crédits" stackId="below" type="monotone" stroke="var(--surface)" strokeWidth={2} fill="var(--stratum-debt)" fillOpacity={1} isAnimationActive={false} activeDot={false} />}
@@ -211,6 +213,41 @@ export function MonthBars({ data, height = 180, color = "var(--stratum-2)", name
         <Bar dataKey="amount" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} onClick={onSelect && ((_, i) => onSelect(data[i].month))}>{data.map((d) => <Cell key={d.month} fill={color} fillOpacity={!current || d.month === current ? 1 : 0.4} />)}</Bar>
         {average ? <ReferenceLine y={average} stroke="var(--muted)" strokeWidth={1.5} strokeDasharray="6 4" /> : null}
       </BarChart>
+    </Frame>
+  );
+}
+
+/** Projection centrale, entourée de la zone entre le scénario prudent et le favorable. */
+export function OutlookChart({ data, names, height = 300 }: { data: { year: number; low: number; mid: number; high: number }[]; names: { low: string; mid: string; high: string }; height?: number }) {
+  const m = useMoney(), axisY = useAxis(), rows = data.map((d) => ({ ...d, band: [d.low, d.high] }));
+  return (
+    <Frame height={height} label={`Projection de ${m.round(data[0]?.mid ?? 0)} à ${m.round(data.at(-1)?.mid ?? 0)}`}>
+      <ComposedChart data={rows} margin={{ top: 16, right: 14, bottom: 0, left: 0 }}>
+        <CartesianGrid syncWithTicks vertical={false} stroke="var(--grid)" />
+        <XAxis dataKey="year" {...axis} minTickGap={32} />
+        <YAxis {...axis} width={62} {...axisY(rows.flatMap((r) => [r.low, r.high]))} />
+        <Tooltip cursor={cursorLine} content={({ active, label }: TipProps) => { const d = rows.find((r) => r.year === label); return active && d ? <TipBox title={String(d.year)} rows={[{ name: names.high, value: m.round(d.high) }, { name: names.mid, value: m.round(d.mid), color: "var(--primary)" }, { name: names.low, value: m.round(d.low) }]} /> : null; }} />
+        <Area dataKey="band" stroke="none" fill="var(--primary)" fillOpacity={0.16} isAnimationActive={false} activeDot={false} />
+        <Line dataKey="mid" stroke="var(--primary)" strokeWidth={2.5} dot={false} activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2 }} isAnimationActive={false} />
+      </ComposedChart>
+    </Frame>
+  );
+}
+
+/** Deux performances cumulées, parties de zéro le même mois. Des pourcentages : rien à masquer. */
+export function CompareChart({ data, names, height = 220 }: { data: { month: string; own: number; index: number }[]; names: [string, string]; height?: number }) {
+  const percent = (n: number) => formatPercent(n, { sign: true, digits: 0 }), { ticks, domain } = scale(data.flatMap((d) => [d.own * 100, d.index * 100]));
+  return (
+    <Frame height={height} label={`${names[0]} : ${percent(data.at(-1)?.own ?? 0)}, ${names[1]} : ${percent(data.at(-1)?.index ?? 0)}`}>
+      <LineChart data={data} margin={{ top: 12, right: 14, bottom: 0, left: 0 }}>
+        <CartesianGrid syncWithTicks vertical={false} stroke="var(--grid)" />
+        <XAxis dataKey="month" {...axis} tickFormatter={formatMonthTick} ticks={monthTicks(data.map((d) => d.month))} interval="equidistantPreserveStart" />
+        <YAxis {...axis} width={62} ticks={ticks.map((x) => x / 100)} domain={domain.map((x) => x / 100)} tickFormatter={percent} />
+        <Tooltip cursor={cursorLine} content={({ active, label }: TipProps) => { const d = data.find((x) => x.month === label); return active && d ? <TipBox title={formatMonth(d.month)} rows={[{ name: names[0], value: formatPercent(d.own, { sign: true }), color: "var(--primary)" }, { name: names[1], value: formatPercent(d.index, { sign: true }), color: "var(--ochre)" }]} /> : null; }} />
+        <ReferenceLine y={0} stroke="var(--line-strong)" />
+        <Line dataKey="index" stroke="var(--ochre)" strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2 }} isAnimationActive={false} />
+        <Line dataKey="own" stroke="var(--primary)" strokeWidth={2.5} dot={false} activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2 }} isAnimationActive={false} />
+      </LineChart>
     </Frame>
   );
 }

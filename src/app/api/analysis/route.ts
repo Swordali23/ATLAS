@@ -1,6 +1,8 @@
 import { advice, diversification, regionOf } from "@/lib/analysis";
 import { round2, sum } from "@/lib/money";
+import { sectorShares } from "@/lib/sectors";
 import { route } from "@/lib/server/api";
+import { getSector, refreshing, soon } from "@/lib/server/market";
 import { averageMonthly } from "@/lib/server/queries";
 import { getInvestments, getNetWorth } from "@/lib/server/wealth";
 import { prisma } from "@/lib/prisma";
@@ -17,7 +19,15 @@ export const GET = route(async () => {
   const total = sum(positions.map((p) => p.value));
   const regions = new Map<string, number>();
   for (const p of positions) { const r = regionOf(p); regions.set(r, (regions.get(r) ?? 0) + p.value); }
+  // Le secteur d'une société ne change pas : une fois trouvé, il est gardé.
+  const until = soon(), sectors: Record<string, string> = {};
+  const saved = await prisma.holding.findMany({ where: { assetType: "stock" }, select: { symbol: true, sector: true, manualPrice: true } });
+  for (const h of saved) if (h.sector) sectors[h.symbol] = h.sector;
+  const wanted = [...new Set(saved.filter((h) => !sectors[h.symbol] && h.manualPrice === null).map((h) => h.symbol))];
+  await Promise.all(wanted.map(async (symbol) => { const sector = await getSector(symbol, until); if (sector) { sectors[symbol] = sector; await prisma.holding.updateMany({ where: { symbol }, data: { sector } }); } }));
   return {
+    sectors: sectorShares(positions, sectors),
+    refreshing: refreshing(),
     classes: net.classes, net: net.net, target: target ? (JSON.parse(target.value) as Record<string, number>) : null,
     regions: [...regions].map(([name, value]) => ({ name, value: round2(value), share: total > 0 ? value / total : 0 })).sort((a, b) => b.value - a.value),
     ...diversification(positions, net.classes),

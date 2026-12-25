@@ -1,4 +1,4 @@
-import { addDays, addMonthsToDay, daysBetween, type Day } from "@/lib/dates";
+import { addDays, addMonths, addMonthsToDay, daysBetween, monthEnd, monthOf, monthStart, type Day, type Month } from "@/lib/dates";
 import { merchantKey } from "@/lib/import/labels";
 import { round2 } from "@/lib/money";
 import { levenshtein } from "@/lib/text";
@@ -155,4 +155,32 @@ export function forecast(balance: number, items: Planned[], today: Day, until: D
     if (end < low) { low = end; lowDate = d; }
   }
   return { end, low, lowDate, count, overdue };
+}
+
+/** Échéances d'un mois entier, jour par jour, y compris celles déjà passées. */
+export function monthCalendar<T extends Planned>(items: T[], month: Month): Map<Day, T[]> {
+  const from = monthStart(month), to = monthEnd(month), out = new Map<Day, T[]>();
+  for (const i of items) {
+    if (!i.isActive) continue;
+    const anchor = Number(i.startDate.slice(8));
+    let d = i.nextDue;
+    while (d > from) { const p = previousDue(d, i.frequency, anchor); if (p < i.startDate || p < from) break; d = p; }
+    for (; d <= to; d = nextDue(d, i.frequency, anchor)) if (d >= from) out.set(d, [...(out.get(d) ?? []), i]);
+  }
+  return new Map([...out].sort((a, b) => a[0].localeCompare(b[0])));
+}
+
+/**
+ * Solde à la fin de chaque mois. `living` : dépenses courantes d'un mois, hors échéances ; le mois
+ * en cours n'en compte que les jours restants.
+ */
+export function yearForecast({ balance, items, today, living = 0, months = 12 }: { balance: number; items: (Planned & { euros: number })[]; today: Day; living?: number; months?: number }): { month: Month; amount: number }[] {
+  const first = monthOf(today), until = monthEnd(addMonths(first, months - 1)), moves = new Map<Month, number>();
+  for (const i of items) if (i.isActive) for (const d of pendingDates(i, today, until, today)) moves.set(monthOf(d), (moves.get(monthOf(d)) ?? 0) + (i.type === "income" ? i.euros : -i.euros));
+  let total = balance;
+  return Array.from({ length: months }, (_, k) => {
+    const month = addMonths(first, k), end = monthEnd(month);
+    total += (moves.get(month) ?? 0) - living * (k ? 1 : daysBetween(today, end) / Number(end.slice(8)));
+    return { month, amount: round2(total) };
+  });
 }

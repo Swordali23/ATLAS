@@ -16,6 +16,9 @@ const options = <T extends string>(o: Record<T, string>) => (Object.entries(o) a
 const need = (s: string, what: string) => { const n = toNumber(s); if (n === null || n <= 0) throw new Error(`${what} : indiquez un nombre supérieur à zéro.`); return n; };
 const maybe = (s: string, what: string) => { if (!s.trim()) return null; const n = toNumber(s); if (n === null || n < 0) throw new Error(`${what} : ce nombre n’est pas lisible.`); return n; };
 
+/** Bien partagé avec un conjoint ou un associé. */
+export const readShare = (s: string) => { const n = s.trim() ? toNumber(s) : 100; if (n === null || n <= 0 || n > 100) throw new Error("Votre part : indiquez un pourcentage entre 1 et 100."); return n; };
+
 export function LoanDialog({ loan, onOpenChange }: { loan: LoanDto | null; onOpenChange: (v: boolean) => void }) {
   const confirm = useConfirm();
   const m = useMoney();
@@ -51,14 +54,14 @@ export function EstateDialog({ estate, loans, onOpenChange }: { estate: RealEsta
   const confirm = useConfirm();
   const [s, set] = React.useReducer((a: Record<string, string>, b: Record<string, string>) => ({ ...a, ...b }), null, () => ({
     name: estate?.name ?? "", type: estate?.type ?? "residence_principale", price: fromNumber(estate?.purchasePrice), value: fromNumber(estate?.currentValue), date: estate?.purchaseDate ?? "", surface: fromNumber(estate?.surface), address: estate?.address ?? "",
-    loan: estate?.loanId ?? "none", rent: fromNumber(estate?.monthlyRent), charges: fromNumber(estate?.monthlyCharges),
+    loan: estate?.loanId ?? "none", rent: fromNumber(estate?.monthlyRent), charges: fromNumber(estate?.monthlyCharges), share: fromNumber(estate?.share ?? 100),
   }));
   const rented = s.type === "locatif" || s.type === "sci";
   const submit = async () => {
     if (!s.name.trim()) throw new Error("Donnez un nom au bien.");
     if (!s.date) throw new Error("Indiquez la date d’achat.");
     const price = need(s.price, "Prix d’achat");
-    const body = { name: s.name.trim(), type: s.type, purchasePrice: price, currentValue: s.value.trim() ? need(s.value, "Valeur actuelle") : price, purchaseDate: s.date, surface: maybe(s.surface, "Surface") || null, address: s.address.trim() || null, loanId: s.loan === "none" ? null : s.loan, monthlyRent: rented ? maybe(s.rent, "Loyer") : null, monthlyCharges: rented ? maybe(s.charges, "Charges") : null };
+    const body = { name: s.name.trim(), type: s.type, purchasePrice: price, currentValue: s.value.trim() ? need(s.value, "Valeur actuelle") : price, purchaseDate: s.date, surface: maybe(s.surface, "Surface") || null, address: s.address.trim() || null, loanId: s.loan === "none" ? null : s.loan, monthlyRent: rented ? maybe(s.rent, "Loyer") : null, monthlyCharges: rented ? maybe(s.charges, "Charges") : null, share: readShare(s.share) };
     await save(estate ? "PATCH" : "POST", estate ? `/api/realestate/${estate.id}` : "/api/realestate", body);
     toast.success(estate ? "Bien modifié" : "Bien ajouté");
   };
@@ -69,7 +72,8 @@ export function EstateDialog({ estate, loans, onOpenChange }: { estate: RealEsta
         <Field label="Date d’achat"><Input type="date" value={s.date} onChange={(e) => set({ date: e.target.value })} /></Field><Field label="Surface" optional><AmountInput value={s.surface} onValue={(surface) => set({ surface })} suffix="m²" /></Field></div>
       {rented && <div className="grid grid-cols-2 gap-4"><Field label="Loyer mensuel"><AmountInput value={s.rent} onValue={(rent) => set({ rent })} /></Field><Field label="Charges mensuelles" hint="Copropriété, taxe foncière, gestion."><AmountInput value={s.charges} onValue={(charges) => set({ charges })} /></Field></div>}
       {loans.length > 0 && <Field label="Crédit associé"><Select value={s.loan} onChange={(loan) => set({ loan })} options={[{ value: "none", label: "Aucun" }, ...loans.map((l) => ({ value: l.id, label: l.name }))]} /></Field>}
-      <Field label="Adresse" optional><Input value={s.address} onChange={(e) => set({ address: e.target.value })} maxLength={200} /></Field>
+      <div className="grid gap-4 sm:grid-cols-[1fr_2fr]"><Field label="Votre part"><AmountInput value={s.share} onValue={(share) => set({ share })} suffix="%" /></Field><Field label="Adresse" optional><Input value={s.address} onChange={(e) => set({ address: e.target.value })} maxLength={200} /></Field></div>
+      {(toNumber(s.share) ?? 100) < 100 && <p className="text-sm text-muted">Seule votre part compte dans votre patrimoine. Si vous remboursez le crédit à plusieurs, saisissez-le pour le montant qui vous revient.</p>}
     </FormDialog>
   );
 }

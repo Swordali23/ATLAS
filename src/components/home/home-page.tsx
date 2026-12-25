@@ -20,6 +20,7 @@ import { useApi } from "@/lib/client";
 import { statementsDue } from "@/lib/import/due";
 import { addDays, currentMonth, formatMonth, formatMonthName, monthEnd, monthStart, today } from "@/lib/dates";
 import { formatPercent } from "@/lib/money";
+import { periodsFor, sliceOf, type Period } from "@/lib/networth";
 import { plural } from "@/lib/text";
 import type { BudgetDto, ReportDto, TxDto } from "@/lib/server/queries";
 import type { AccountDto, NetWorthDto } from "@/lib/server/wealth";
@@ -60,8 +61,9 @@ export function HomePage() {
 
 function NetWorthCard({ net }: { net: NetWorthDto }) {
   const m = useMoney();
-  const [span, setSpan] = React.useState<"12" | "36">("12");
-  const data = net.history.slice(-Number(span));
+  const [period, setPeriod] = React.useState<Period>("12");
+  const periods = periodsFor(net.history).filter((p) => p.value !== "year"), span = periods.some((p) => p.value === period) ? period : periods.at(-1)?.value ?? "all";
+  const data = sliceOf(net.history, span);
   const previous = net.history.at(-2);
   const change = previous ? net.net - previous.net : 0;
   const present = STRATA.filter((s) => data.some((d) => d[s.key] !== 0));
@@ -70,7 +72,7 @@ function NetWorthCard({ net }: { net: NetWorthDto }) {
       <div className="flex flex-wrap items-start justify-between gap-4 px-5 pt-5 sm:px-7 sm:pt-6">
         <div><p className="text-muted">Patrimoine net</p><p className="display text-5xl font-semibold sm:text-6xl">{m.round(net.net)}</p>
           {previous && Math.abs(change) >= 1 && <p className="mt-1 text-muted"><Money value={change} sign tone round className="font-semibold" />{previous.net > 0 && ` (${formatPercent(change / previous.net, { sign: true })})`} depuis fin {formatMonthName(previous.month)}</p>}</div>
-        {net.history.length > 12 && <Segmented size="sm" label="Durée" value={span} onChange={setSpan} options={[{ value: "12", label: "1 an" }, { value: "36", label: "3 ans" }]} />}
+        {periods.length > 1 && <Segmented<Period> size="sm" label="Durée" value={span} onChange={setPeriod} options={periods} />}
       </div>
       {data.length > 1 ? <><div className="mt-4 flex-1 px-3 sm:px-5"><NetCurve data={data} height={290} /></div><ChartTable className="pt-3 sm:px-7" caption="Patrimoine par mois" head={["Mois", ...present.map((x) => x.name), ...(net.debts ? ["Crédits"] : []), "Net"]} rows={[...data].reverse().map((d) => [formatMonth(d.month), ...present.map((s) => m.round(d[s.key])), ...(net.debts ? [m.round(-d.debts)] : []), m.round(d.net)])} /></>
         : <p className="px-5 pb-6 pt-4 text-muted sm:px-7">Votre courbe se dessinera au fil des mois, ou dès que vous importez un relevé plus ancien.</p>}

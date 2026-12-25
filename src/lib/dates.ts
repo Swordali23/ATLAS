@@ -13,6 +13,12 @@ export function today(now = new Date()): Day {
 
 export const toDate = (day: Day) => new Date(`${day}T00:00:00.000Z`);
 export const toDay = (date: Date | string): Day => new Date(date).toISOString().slice(0, 10);
+/** Jour sur place d'un instant en secondes : une séance ouverte à minuit à Paris est encore la veille en UTC, d'une ou deux heures selon la saison. */
+export function daysIn(timeZone: string | undefined, seconds: number[]): Day[] {
+  let format: Intl.DateTimeFormat;
+  try { format = new Intl.DateTimeFormat("sv-SE", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }); } catch { format = new Intl.DateTimeFormat("sv-SE", { timeZone: "UTC", year: "numeric", month: "2-digit", day: "2-digit" }); }
+  return seconds.map((s) => format.format(new Date(s * 1000)));
+}
 export const monthOf = (day: Day): Month => day.slice(0, 7);
 export const currentMonth = () => monthOf(today());
 
