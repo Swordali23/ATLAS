@@ -15,11 +15,12 @@ export function yearlyTax(portfolios: Taxed[], year: string) {
   return { sales, dividends, crypto, loss: Math.max(0, round2(-sales)), tax: round2((Math.max(0, sales) + dividends) * FLAT) };
 }
 
-/** Ce que coûterait un retrait total d'un PEA, et la date des 5 ans. */
-export function peaStatus(p: Pick<Taxed, "openedAt" | "gain">, today: Day) {
+/** Ce que coûterait un retrait total d'un PEA, et la date des 5 ans. Les ventes et dividendes passés, restés dans le PEA, seraient taxés aussi. */
+export function peaStatus(p: Pick<Taxed, "openedAt" | "gain" | "operations">, today: Day) {
   if (!p.openedAt) return null;
   const matureOn = addMonthsToDay(p.openedAt, 60), mature = today >= matureOn;
-  return { matureOn, mature, tax: round2(Math.max(0, p.gain) * (mature ? SOCIAL : FLAT)) };
+  const gain = p.gain + sum(p.operations.map((o) => o.gain ?? (o.type === "dividend" || o.type === "coupon" ? o.total : 0)));
+  return { matureOn, mature, tax: round2(Math.max(0, gain) * (mature ? SOCIAL : FLAT)) };
 }
 
 /** Valeur nette retenue pour l'impôt sur la fortune immobilière : la résidence principale compte pour 70 %. */

@@ -283,6 +283,7 @@ model RealEstate {
   monthlyRent    Float?
   monthlyCharges Float?
   share          Float    @default(100) // part détenue, en %
+  correctedAt    DateTime? // part ou date d'achat corrigée : les photos d'avant ne valent plus pour ce bien
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 }
@@ -298,6 +299,7 @@ model Asset {
   valuedAt      DateTime
   yearlyChange  Float    @default(0) // évolution prévue depuis l'estimation, en % par an
   share         Float    @default(100) // part détenue, en %
+  correctedAt   DateTime? // comme pour RealEstate
   notes         String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

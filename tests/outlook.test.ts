@@ -53,10 +53,13 @@ describe("repères fiscaux", () => {
     expect(yearlyTax([pf("CTO", [op("sell", "2026-02-01", -500), op("dividend", "2026-05-01", null, 100)])], "2026")).toMatchObject({ loss: 500, tax: 31.4 });
   });
   it("PEA avant et après 5 ans", () => {
-    expect(peaStatus({ openedAt: "2021-12-26", gain: 1_000 }, "2026-12-25")).toEqual({ matureOn: "2026-12-26", mature: false, tax: 314 });
-    expect(peaStatus({ openedAt: "2021-12-25", gain: 1_000 }, "2026-12-25")).toEqual({ matureOn: "2026-12-25", mature: true, tax: 186 });
-    expect(peaStatus({ openedAt: "2015-01-01", gain: -50 }, "2026-12-25")?.tax).toBe(0);
-    expect(peaStatus({ openedAt: null, gain: 1 }, "2026-12-25")).toBeNull();
+    expect(peaStatus({ openedAt: "2021-12-26", gain: 1_000, operations: [] }, "2026-12-25")).toEqual({ matureOn: "2026-12-26", mature: false, tax: 314 });
+    expect(peaStatus({ openedAt: "2021-12-25", gain: 1_000, operations: [] }, "2026-12-25")).toEqual({ matureOn: "2026-12-25", mature: true, tax: 186 });
+    expect(peaStatus({ openedAt: "2015-01-01", gain: -50, operations: [] }, "2026-12-25")?.tax).toBe(0);
+    expect(peaStatus({ openedAt: null, gain: 1, operations: [] }, "2026-12-25")).toBeNull();
+  });
+  it("PEA : les ventes et dividendes déjà encaissés comptent dans les gains", () => {
+    expect(peaStatus({ openedAt: "2015-01-01", gain: 100, operations: [op("sell", "2024-02-01", 700), op("sell", "2025-02-01", -300), op("dividend", "2025-05-01", null, 500), op("buy", "2025-06-01", null, 9_000)] }, "2026-12-25")?.tax).toBe(186);
   });
   it("IFI : résidence principale à 70 %, dette déduite, bien futur ignoré", () => {
     expect(ifiBase([{ type: "residence_principale", owned: 1_000_000, purchaseDate: "2020-01-01", loan: { remaining: 200_000 } }, { type: "locatif", owned: 300_000, purchaseDate: "2020-01-01", loan: null }, { type: "locatif", owned: 900_000, purchaseDate: "2030-01-01", loan: null }], "2026-12-25")).toBe(860_000);
