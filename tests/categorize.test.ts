@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { categorize, refundCategory } from "@/lib/categorize";
-import { DEFAULT_CATEGORIES } from "@/lib/categories";
+import { DEFAULT_CATEGORIES, isBuiltIn } from "@/lib/categories";
 
 const cat = (l: string, k: "expense" | "income" = "expense") => categorize(l, k).category;
 
@@ -36,4 +36,11 @@ it("reconnaît l’avoir d’un magasin comme un remboursement", () => {
   expect(refundCategory("ANNULATION CB SNCF 12/12", { known })).toBe("Transport");
   // Salaire, mutuelle ou magasin inconnu : rien à deviner.
   for (const l of ["VIR SEPA DECATHLON SALAIRE", "REMBOURSEMENT CPAM", "AVOIR ZZQQ", "CREDIT IMMOBILIER"]) expect(refundCategory(l, { known })).toBeNull();
+});
+
+it("les catégories dont Atlas a besoin se reconnaissent même renommées", () => {
+  expect(isBuiltIn({ name: "Mes livrets", slug: "Épargne" })).toBe(true);
+  expect(isBuiltIn({ name: "Autre", slug: null })).toBe(true);
+  expect(isBuiltIn({ name: "Restaurants", slug: "Restaurants" })).toBe(false);
+  expect(isBuiltIn({ name: "Épargne vacances", slug: null })).toBe(false);
 });

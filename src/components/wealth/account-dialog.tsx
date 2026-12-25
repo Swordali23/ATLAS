@@ -43,6 +43,8 @@ export function AccountDialog({ account, onOpenChange }: { account: AccountDto |
         account.count ? `Le compte et ${account.count < 2 ? "son opération" : `ses ${plural(account.count, "opération")}`} seront supprimés définitivement.` : "Le compte sera supprimé définitivement.",
         account.balance ? `Son solde de ${m.full(account.balance, account.currency)} sortira de votre patrimoine.` : "",
         account.received ? `${account.received < 2 ? "Le virement reçu restera" : `Les ${plural(account.received, "virement")} reçus resteront`} sur l’autre compte, sans destination.` : "",
+        account.recurring ? `${account.recurring < 2 ? "Son échéance prévue sera supprimée" : `Ses ${plural(account.recurring, "échéance prévue", "échéances prévues")} seront supprimées`} aussi.` : "",
+        account.goals.length ? `${account.goals.length < 2 ? "L’objectif" : "Les objectifs"} ${account.goals.map((g) => `« ${g} »`).join(", ")} ${account.goals.length < 2 ? "garde son montant actuel, mais ne suivra" : "gardent leur montant actuel, mais ne suivront"} plus ce compte.` : "",
       ].filter(Boolean).join(" "), action: "Supprimer le compte",
       run: async () => { await save("DELETE", `/api/accounts/${account.id}`); onOpenChange(false); toast.success("Compte supprimé"); } }) : undefined}>
       <Field label="Nom"><Input autoFocus={!account} value={name} onChange={(e) => setName(e.target.value)} placeholder="Compte joint, Livret A…" maxLength={60} /></Field>

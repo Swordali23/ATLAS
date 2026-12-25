@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FALLBACK_CATEGORY } from "@/lib/categories";
+import { FALLBACK_CATEGORY, isBuiltIn } from "@/lib/categories";
 import { ApiError, f, notFound, route } from "@/lib/server/api";
 import { ofKind } from "@/lib/server/queries";
 import { prisma } from "@/lib/prisma";
@@ -29,6 +29,7 @@ export const DELETE = route(async ({ params, query }) => {
   const c = await prisma.category.findUnique({ where: { id: params.id } });
   if (!c) throw notFound("Catégorie");
   if (c.name === FALLBACK_CATEGORY) throw new ApiError("« Autre » accueille les opérations sans catégorie : elle ne peut pas être supprimée.");
+  if (isBuiltIn(c)) throw new ApiError(`« ${c.name} » sert à ne pas compter comme dépense l’argent que vous déplacez : elle ne peut pas être supprimée. Vous pouvez la renommer.`);
   const moveTo = query.get("moveTo") || FALLBACK_CATEGORY;
   if (moveTo === c.name || !(await prisma.category.findFirst({ where: { name: moveTo, kind: c.kind } }))) throw new ApiError("Choisissez une autre catégorie pour accueillir les opérations.");
   const [moved] = await prisma.$transaction([

@@ -79,11 +79,11 @@ export type OperationDto = PortfolioDto["operations"][number];
 
 export async function listAccounts() {
   const [accounts, last, incoming] = await Promise.all([
-    prisma.account.findMany({ where: { isArchived: false }, include: { _count: { select: { transactions: true } } }, orderBy: { createdAt: "asc" } }),
+    prisma.account.findMany({ where: { isArchived: false }, include: { _count: { select: { transactions: true, recurringTransactions: true } }, savingsGoals: { select: { name: true } } }, orderBy: { createdAt: "asc" } }),
     prisma.transaction.groupBy({ by: ["accountId"], _max: { date: true } }), prisma.transaction.groupBy({ by: ["toAccountId"], where: { toAccountId: { not: null } }, _count: true }),
   ]);
   const lastDate = new Map(last.map((l) => [l.accountId, l._max.date]));
-  return accounts.map((a) => ({ id: a.id, name: a.name, type: a.type as "checking" | "savings" | "credit" | "cash", balance: a.balance, currency: a.currency, color: a.color, icon: a.icon, institution: a.institution, interestRate: a.interestRate, count: a._count.transactions, received: incoming.find((i) => i.toAccountId === a.id)?._count ?? 0, lastDate: lastDate.get(a.id) ? toDay(lastDate.get(a.id)!) : null }));
+  return accounts.map((a) => ({ id: a.id, name: a.name, type: a.type as "checking" | "savings" | "credit" | "cash", balance: a.balance, currency: a.currency, color: a.color, icon: a.icon, institution: a.institution, interestRate: a.interestRate, count: a._count.transactions, recurring: a._count.recurringTransactions, goals: a.savingsGoals.map((g) => g.name), received: incoming.find((i) => i.toAccountId === a.id)?._count ?? 0, lastDate: lastDate.get(a.id) ? toDay(lastDate.get(a.id)!) : null }));
 }
 export type AccountDto = Awaited<ReturnType<typeof listAccounts>>[number];
 
