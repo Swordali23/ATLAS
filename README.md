@@ -41,11 +41,11 @@ git pull
 | **Opérations** | Recherche, filtres, classement en un clic ou en masse, remboursements déduits de la dépense |
 | **Import** | Relevé CSV, Excel, OFX ou QIF de n'importe quelle banque, doublons repérés, annulation possible |
 | **Bilan** | Dépenses d'un mois ou de la période du relevé, comparées à la période d'avant, avec ce qui est à vérifier (doublon, hausse, montant inhabituel), des pistes d'économies et un résumé à copier dans Claude |
-| **Abonnements** | Échéances suivies, solde prévu à 30 jours, abonnements et hausses de prix repérés tout seuls |
+| **Abonnements** | Échéances suivies, calendrier du mois, solde prévu à 30 jours et sur 12 mois, abonnements et hausses de prix repérés tout seuls |
 | **Patrimoine** | Comptes, immobilier, crédits avec amortissement, autres biens (voiture, montre, or…), vues nette, brute et financière, rapport PDF |
-| **Investissements** | PEA, compte-titres, crypto, assurance vie, dividendes, alertes de prix, performance face au MSCI World, au S&P 500 ou au CAC 40, secteurs, frais et leur coût sur 30 ans, résumé à copier dans Claude |
+| **Investissements** | PEA, compte-titres, crypto, assurance vie, dividendes, alertes de prix, performance face au MSCI World, au S&P 500 ou au CAC 40, secteurs, frais et leur coût sur 30 ans, repères fiscaux, résumé à copier dans Claude |
 | **Objectifs** | Combien mettre de côté chaque mois pour y arriver |
-| **Simulateurs** | Achat immobilier, épargne, retraite |
+| **Simulateurs** | Votre patrimoine dans 5, 20 ou 50 ans selon trois scénarios et vos projets, achat immobilier, épargne, retraite |
 
 Raccourcis : `Ctrl K` pour tout chercher, `N` pour saisir une opération.
 

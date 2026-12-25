@@ -56,7 +56,7 @@ export async function getInvestments(until = soon()) {
     const useAv = declared > 0;
     const value = round2(useAv ? declared : holdingsValue + cash);
     const cost = round2(av && (useAv || av.versementsTotal > 0) ? av.versementsTotal : holdingsCost + cash);
-    const operations = p.transactions.map((t) => ({ id: t.id, symbol: t.symbol, name: t.name, type: t.type as "buy" | "sell" | "dividend" | "coupon", quantity: t.quantity, price: t.price, fees: t.fees, currency: t.currency, realized: t.realized, date: toDay(t.date), notes: t.notes, total: round2(t.quantity * t.price * rate(t.currency)), costs: round2(t.fees * rate(t.currency)) }));
+    const operations = p.transactions.map((t) => ({ id: t.id, symbol: t.symbol, name: t.name, type: t.type as "buy" | "sell" | "dividend" | "coupon", quantity: t.quantity, price: t.price, fees: t.fees, currency: t.currency, realized: t.realized, gain: t.realized === null ? null : round2(t.realized * rate(t.currency)), date: toDay(t.date), notes: t.notes, total: round2(t.quantity * t.price * rate(t.currency)), costs: round2(t.fees * rate(t.currency)) }));
     return {
       id: p.id, name: p.name, type: p.type, description: p.description, currency: p.currency, color: p.color, cash: p.cash, feeRate: p.feeRate, openedAt: p.openedAt ? toDay(p.openedAt) : null,
       assuranceVie: av ? { assureur: av.assureur, dateOuverture: toDay(av.dateOuverture), versementsTotal: av.versementsTotal, valeurRachat: av.valeurRachat, tauxRendement: av.tauxRendement, typeFond: av.typeFond, fraisGestion: av.fraisGestion } : null,

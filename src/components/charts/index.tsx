@@ -217,6 +217,23 @@ export function MonthBars({ data, height = 180, color = "var(--stratum-2)", name
   );
 }
 
+/** Projection centrale, entourée de la zone entre le scénario prudent et le favorable. */
+export function OutlookChart({ data, names, height = 300 }: { data: { year: number; low: number; mid: number; high: number }[]; names: { low: string; mid: string; high: string }; height?: number }) {
+  const m = useMoney(), axisY = useAxis(), rows = data.map((d) => ({ ...d, band: [d.low, d.high] }));
+  return (
+    <Frame height={height} label={`Projection de ${m.round(data[0]?.mid ?? 0)} à ${m.round(data.at(-1)?.mid ?? 0)}`}>
+      <ComposedChart data={rows} margin={{ top: 16, right: 14, bottom: 0, left: 0 }}>
+        <CartesianGrid syncWithTicks vertical={false} stroke="var(--grid)" />
+        <XAxis dataKey="year" {...axis} minTickGap={32} />
+        <YAxis {...axis} width={62} {...axisY(rows.flatMap((r) => [r.low, r.high]))} />
+        <Tooltip cursor={cursorLine} content={({ active, label }: TipProps) => { const d = rows.find((r) => r.year === label); return active && d ? <TipBox title={String(d.year)} rows={[{ name: names.high, value: m.round(d.high) }, { name: names.mid, value: m.round(d.mid), color: "var(--primary)" }, { name: names.low, value: m.round(d.low) }]} /> : null; }} />
+        <Area dataKey="band" stroke="none" fill="var(--primary)" fillOpacity={0.16} isAnimationActive={false} activeDot={false} />
+        <Line dataKey="mid" stroke="var(--primary)" strokeWidth={2.5} dot={false} activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2 }} isAnimationActive={false} />
+      </ComposedChart>
+    </Frame>
+  );
+}
+
 /** Deux performances cumulées, parties de zéro le même mois. Des pourcentages : rien à masquer. */
 export function CompareChart({ data, names, height = 220 }: { data: { month: string; own: number; index: number }[]; names: [string, string]; height?: number }) {
   const percent = (n: number) => formatPercent(n, { sign: true, digits: 0 }), { ticks, domain } = scale(data.flatMap((d) => [d.own * 100, d.index * 100]));

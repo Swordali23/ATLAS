@@ -2,7 +2,7 @@ import { z } from "zod";
 import { route } from "@/lib/server/api";
 import { prisma } from "@/lib/prisma";
 
-const KEY = /^(allocation:target|mapping:.{1,2000}|import:lastAccount|retirement|mortgage)$/;
+const KEY = /^(allocation:target|mapping:.{1,2000}|import:lastAccount|retirement|mortgage|outlook)$/;
 
 export const GET = route(async ({ query }) => {
   const key = query.get("key") ?? "";

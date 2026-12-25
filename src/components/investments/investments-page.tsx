@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { AnalysisView } from "./analysis-view";
 import { FeesView } from "./fees-view";
 import { HoldingDialog, OperationDialog, PortfolioDialog } from "./dialogs";
+import { TaxCard } from "./tax-card";
 import { HoldingPanel, OperationList, SOURCE_NOTE } from "./holding-panel";
 
 type View = "portefeuilles" | "dividendes" | "analyse" | "frais";
@@ -62,8 +63,8 @@ export function InvestmentsPage() {
           </Card>
           {data.refreshing ? null : data.offline ? <Notice tone="warn" icon={CloudOff}>Les cours ne sont pas accessibles pour le moment. Atlas affiche les derniers prix connus ; la courbe d’évolution reviendra avec la connexion.</Notice> : data.missing.length > 0 && <Notice tone="warn" icon={CloudOff}>Pas de cours pour {data.missing.join(", ")}. Vérifiez le symbole, ou fixez le prix vous-même.</Notice>}
           {data.missingRates.length > 0 && <Notice tone="warn" icon={CloudOff}>Taux de change indisponible pour {data.missingRates.join(", ")} : ces montants sont comptés un pour un.</Notice>}
-          <Segmented<View> label="Vue" value={view} onChange={(v) => replaceUrl(v === "portefeuilles" ? path : `${path}?vue=${v}`)} options={[{ value: "portefeuilles", label: "Portefeuilles" }, { value: "dividendes", label: "Dividendes" }, { value: "analyse", label: "Analyse" }, { value: "frais", label: "Frais" }]} />
-          {view === "analyse" ? <AnalysisView /> : view === "frais" ? <FeesView data={data} /> : view === "dividendes" ? <DividendsView /> : <><Movers data={data} /><Evolution />{data.portfolios.map((p) => <PortfolioCard key={p.id} p={p} onOpen={(kind, holding) => setOpen(kind === "portfolio" ? { kind, portfolio: p } : { kind, portfolio: p, holding })} />)}</>}
+          <Segmented<View> label="Vue" value={view} onChange={(v) => replaceUrl(v === "portefeuilles" ? path : `${path}?vue=${v}`)} options={[{ value: "portefeuilles", label: "Portefeuilles" }, { value: "dividendes", label: "Dividendes" }, { value: "analyse", label: "Analyse" }, { value: "frais", label: "Frais et impôts" }]} />
+          {view === "analyse" ? <AnalysisView /> : view === "frais" ? <><FeesView data={data} /><TaxCard data={data} /></> : view === "dividendes" ? <DividendsView /> : <><Movers data={data} /><Evolution />{data.portfolios.map((p) => <PortfolioCard key={p.id} p={p} onOpen={(kind, holding) => setOpen(kind === "portfolio" ? { kind, portfolio: p } : { kind, portfolio: p, holding })} />)}</>}
         </>
       )}
       {copying && data && <CopyDialog build={(amounts) => investmentsSummary(data, { today: today(), amounts, labels: PORTFOLIO_LABELS })} onOpenChange={setCopying} />}
