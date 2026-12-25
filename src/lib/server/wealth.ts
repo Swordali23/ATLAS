@@ -114,6 +114,12 @@ export async function listRealEstate() {
 }
 export type RealEstateDto = Awaited<ReturnType<typeof listRealEstate>>[number];
 
+/** Corriger la part ou la date d'achat d'un bien change aussi son passé : on note quand. */
+export function correction(old: { share: number; purchaseDate: Date } | null, next: { share?: number; purchaseDate?: Date }) {
+  const changed = old && ((next.share ?? old.share) !== old.share || (next.purchaseDate ?? old.purchaseDate).getTime() !== old.purchaseDate.getTime());
+  return changed ? { correctedAt: new Date() } : {};
+}
+
 export async function listAssets() {
   const now = today();
   return (await prisma.asset.findMany({ orderBy: { createdAt: "asc" } })).map((a) => {
@@ -197,11 +203,22 @@ async function getHistoryPoints(now: Day, inv: InvestmentsDto, accounts: Account
   const entries = [...txs.map((t) => ({ on: t.date, at: t.createdAt })), ...operations.map((o) => ({ on: o.date, at: o.createdAt })), ...estates.map((e) => ({ on: toDay(e.purchaseDate), at: e.createdAt })), ...assets.map((a) => ({ on: a.purchaseDate, at: a.createdAt })), ...loans.map((l) => ({ on: l.releasedOn, at: l.createdAt })), ...added.map((a) => ({ on: "", at: a.createdAt }))];
   const snapByMonth = new Map(snapshots.filter((s) => s.day >= addDays(monthEnd(monthOf(s.day)), -4) && !entries.some((e) => e.on <= s.day && toDay(e.at) > s.day)).map((s) => [monthOf(s.day), s]));
 
+  // Valeur d'un bien : progression régulière entre le prix d'achat et la valeur actuelle.
+  const estatesOn = (day: Day) => sum(estates.map((e) => {
+    const start = e.purchaseDate.getTime(), t = new Date(`${day}T00:00:00Z`).getTime(), n = new Date(`${now}T00:00:00Z`).getTime();
+    return t < start ? 0 : ownedPart(n <= start ? e.currentValue : e.purchasePrice + ((e.currentValue - e.purchasePrice) * (t - start)) / (n - start), e.share);
+  }));
+  const assetsOn = (day: Day) => sum(assets.map((a) => ownedPart(valueOn(a, day), a.share)));
+
   return months.map((month) => {
     if (month === thisMonth) return { month, ...current, net: round2(current.cash + current.investments + current.realEstate + current.others - current.debts), estimated: false };
-    const snap = snapByMonth.get(month);
-    if (snap) return { month, cash: snap.cash, investments: snap.investments, realEstate: snap.realEstate, others: snap.others, debts: snap.debts, net: round2(snap.cash + snap.investments + snap.realEstate + snap.others - snap.debts), estimated: false };
-    const end = monthEnd(month);
+    const snap = snapByMonth.get(month), end = monthEnd(month);
+    // Un bien corrigé depuis la photo se recalcule ; le reste de la photo tient toujours.
+    if (snap) {
+      const stale = (list: { correctedAt: Date | null }[]) => list.some((x) => x.correctedAt && toDay(x.correctedAt) > snap.day);
+      const p = { cash: snap.cash, investments: snap.investments, realEstate: stale(estates) ? estatesOn(end) : snap.realEstate, others: stale(assets) ? assetsOn(end) : snap.others, debts: snap.debts };
+      return { month, ...p, net: round2(p.cash + p.investments + p.realEstate + p.others - p.debts), estimated: false };
+    }
     let cash = current.cash;
     for (const t of txs) {
       if (t.date <= end) continue;
@@ -229,13 +246,9 @@ async function getHistoryPoints(now: Day, inv: InvestmentsDto, accounts: Account
       const quantity = before.reduce((q, o) => q + (o.type === "buy" ? o.quantity : -o.quantity), 0);
       if (quantity > 1e-9) investments += quantity * (past.get(list[0].symbol)?.[month] ?? before[before.length - 1].price) * (opRates[list[0].currency] ?? 1);
     }
-    // Valeur d'un bien : progression régulière entre le prix d'achat et la valeur actuelle.
-    const realEstate = sum(estates.map((e) => {
-      const start = e.purchaseDate.getTime(), t = new Date(`${end}T00:00:00Z`).getTime(), n = new Date(`${now}T00:00:00Z`).getTime();
-      return t < start ? 0 : ownedPart(n <= start ? e.currentValue : e.purchasePrice + ((e.currentValue - e.purchasePrice) * (t - start)) / (n - start), e.share);
-    }));
+    const realEstate = estatesOn(end);
     const debts = sum(loans.map((l) => (l.releasedOn > end ? 0 : loanStatus(l, end).remaining)));
-    const others = sum(assets.map((a) => ownedPart(valueOn(a, end), a.share)));
+    const others = assetsOn(end);
     const point = { cash: round2(cash), investments: round2(investments), realEstate, others, debts };
     return { month, ...point, net: round2(point.cash + point.investments + point.realEstate + point.others - point.debts), estimated: true };
   });
