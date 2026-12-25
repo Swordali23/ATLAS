@@ -140,7 +140,7 @@ function Welcome() {
   const { create } = useTxEditor();
   const [account, setAccount] = React.useState(false);
   const steps: { icon: LucideIcon; title: string; text: string; action: React.ReactNode }[] = [
-    { icon: FileUp, title: "Importez un relevé", text: "Le fichier CSV, Excel ou OFX de votre banque. Atlas trie les dépenses et fait le bilan de la période.", action: <Button asChild><Link href="/import">Importer un relevé</Link></Button> },
+    { icon: FileUp, title: "Importez un relevé", text: "Le fichier PDF, CSV, Excel ou OFX de votre banque. Atlas trie les dépenses et fait le bilan de la période.", action: <Button asChild><Link href="/import">Importer un relevé</Link></Button> },
     { icon: Wallet, title: "Ou ajoutez vos comptes", text: "Compte courant, livret, espèces : indiquez simplement le solde du jour.", action: <Button variant="secondary" onClick={() => setAccount(true)}>Ajouter un compte</Button> },
     { icon: TrendingUp, title: "Suivez vos placements", text: "PEA, compte-titres, crypto, assurance vie : les cours se mettent à jour tout seuls.", action: <Button asChild variant="secondary"><Link href="/investissements">Ajouter un portefeuille</Link></Button> },
   ];
