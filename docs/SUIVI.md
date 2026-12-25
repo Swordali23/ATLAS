@@ -43,6 +43,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 ## Choix faits
 
 - Un budget changé « chaque mois » garde les mois réglés autrement, et l'écran le dit.
+- « Encore prévus » garde une échéance passée tant que le relevé qui la montre n'est pas importé (`pendingDates`, commun au budget et au solde prévu).
 - Une échéance remise en marche reprend à sa prochaine date : les mois de pause ne sont pas enregistrés.
 - Le bilan ne se compare à la période d'avant que si les relevés la couvrent en entier.
 - Une assurance vie sans valeur saisie vaut la somme de ses lignes et de ses espèces, ou à défaut le total versé.

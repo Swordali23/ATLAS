@@ -7,7 +7,7 @@ import { applyOperation, lifeInsurance, revertOperation } from "@/lib/holdings";
 import { borrowable, loanStatus, monthlyPayment, schedule } from "@/lib/loans";
 import { parseAmount, parseAmountExpression, round2, sum } from "@/lib/money";
 import { monthsToGoal, project, requiredMonthly } from "@/lib/projection";
-import { detectRecurring, dueDates, forecast, nextDue, resumeOn, type Occurrence } from "@/lib/recurring";
+import { detectRecurring, dueDates, forecast, nextDue, pendingDates, resumeOn, type Occurrence } from "@/lib/recurring";
 import { asSaving, asSpending, biggestExpenses, byCategory, cumulative, isCovered, previousPeriod, samePoint, totals, type ReportTx, trend, categoryMonths, joinSplits } from "@/lib/report";
 
 describe("budget", () => {
@@ -197,6 +197,12 @@ describe("solde prévu", () => {
     expect(forecast(900, [rent], "2026-12-24", "2027-01-23", "2026-12-20").overdue).toBe(0);
     expect(forecast(900, [{ ...rent, autoApply: true }], "2026-12-24", "2027-01-23", "2026-11-25").overdue).toBe(0);
     expect(forecast(900, [item("2027-01-05", 890)], "2026-12-24", "2027-01-23", "2026-11-25").overdue).toBe(0); // suivi depuis janvier seulement
+  });
+  it("le matin du 1er janvier, le loyer du jour reste à payer", () => {
+    const rent = { frequency: "monthly" as const, startDate: "2026-06-01", nextDue: "2027-02-01", autoApply: false };
+    expect(pendingDates({ ...rent, lastSeen: "2026-12-01" }, "2027-01-01", "2027-01-31", "2026-12-24")).toEqual(["2027-01-01"]);
+    expect(pendingDates({ ...rent, lastSeen: "2026-12-30" }, "2027-01-01", "2027-01-31", "2026-12-31")).toEqual([]); // prélevé avant le jour férié
+    expect(pendingDates({ ...rent, lastSeen: "2027-01-02" }, "2027-01-05", "2027-01-31", "2027-01-04")).toEqual([]);
   });
   it("ne compte pas deux fois un salaire versé quelques jours plus tôt", () => {
     const pay = (lastSeen: string) => forecast(100, [item("2026-12-28", 2850, "income", { startDate: "2026-06-28", lastSeen })], "2026-12-24", "2027-01-23", "2026-12-23").count;
