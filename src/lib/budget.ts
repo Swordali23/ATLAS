@@ -44,13 +44,13 @@ export function nextChange(lines: BudgetLine[], month: Month): BudgetLine | null
   return [...lines].sort((a, b) => a.month.localeCompare(b.month)).find((l) => l.month > month && l.amount !== now) ?? null;
 }
 
-/** Reste (ou dépassement) reporté des mois précédents, 12 mois au plus. */
-export function carryOver(lines: BudgetLine[], spentByMonth: Record<Month, number>, month: Month): number {
+/** Reste (ou dépassement) reporté des mois précédents, 12 mois au plus. Un mois sans aucune opération (`covered`) n'a pas été importé : il ne laisse aucun reste. */
+export function carryOver(lines: BudgetLine[], spentByMonth: Record<Month, number>, month: Month, covered?: Set<Month>): number {
   const first = lines.filter((l) => l.month !== BEFORE && l.amount > 0).map((l) => l.month).sort()[0];
   if (!first) return 0;
   const limit = addMonths(month, -12);
   const from = first > limit ? first : limit;
-  return sum(monthRange(from, addMonths(month, -1)).map((m) => budgetFor(lines, m) - (spentByMonth[m] ?? 0)));
+  return sum(monthRange(from, addMonths(month, -1)).filter((m) => !covered || covered.has(m)).map((m) => budgetFor(lines, m) - (spentByMonth[m] ?? 0)));
 }
 
 export type BudgetState = "none" | "ok" | "warn" | "over";

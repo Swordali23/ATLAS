@@ -33,6 +33,10 @@ describe("budget", () => {
     expect(carryOver(lines, { "2026-03": 250, "2026-04": 380, "2026-05": 300 }, "2026-06")).toBe(-30);
     expect(carryOver([], {}, "2026-06")).toBe(0);
   });
+  it("ne reporte rien d'un mois jamais importé", () => {
+    expect(carryOver(lines, { "2026-03": 250, "2026-05": 300 }, "2026-06", new Set(["2026-03", "2026-05"]))).toBe(50);
+    expect(carryOver(lines, { "2026-03": 250 }, "2026-06", new Set(["2026-03", "2026-04"]))).toBe(350);
+  });
   it("qualifie l'état", () => {
     expect([budgetState(50, 100), budgetState(90, 100), budgetState(100, 100), budgetState(101.5, 100), budgetState(5, 0), budgetState(0, 0)]).toEqual(["ok", "warn", "ok", "over", "over", "none"]);
   });
@@ -105,6 +109,9 @@ describe("placements", () => {
   it("applique la fiscalité de l'assurance vie", () => {
     expect(lifeInsurance({ openedAt: "2018-12-24", paid: 10_000, value: 16_000, today: "2026-12-23" })).toMatchObject({ mature: false, months: 95 });
     expect(lifeInsurance({ openedAt: "2018-12-24", paid: 10_000, value: 16_000, today: "2026-12-24" })).toMatchObject({ mature: true, allowance: 4600, tax: 1137 });
+    // 300 000 € versés : la moitié du gain à 7,5 % après abattement, l'autre à 12,8 %.
+    expect(lifeInsurance({ openedAt: "2010-01-01", paid: 300_000, value: 340_000, today: "2026-12-24" }).tax).toBe(10_595);
+    expect(lifeInsurance({ openedAt: "2010-01-01", paid: 300_000, value: 304_000, today: "2026-12-24" }).tax).toBe(688);
     expect(lifeInsurance({ openedAt: "2024-01-01", paid: 10_000, value: 9000, today: "2026-12-24" }).tax).toBe(0);
   });
 });

@@ -106,7 +106,7 @@ export async function getBudget(month: Month) {
     const history = spent.get(c.name) ?? {};
     const lines = c.budgets.map((b) => ({ month: b.month, amount: b.amount }));
     const budget = budgetFor(lines, month);
-    const carry = c.rollover && budget > 0 ? carryOver(lines, history, month) : 0;
+    const carry = c.rollover && budget > 0 ? carryOver(lines, history, month, covered) : 0;
     const used = history[month] ?? 0;
     const available = round2(budget + carry);
     const values = past.map((m) => history[m] ?? 0);
