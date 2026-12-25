@@ -48,13 +48,13 @@ export function ReportPage() {
 
   return (
     <Page title="Bilan" intro={formatPeriod(from, to)} actions={<>
-      <Select label="Période" className="w-auto min-w-44" value={preset} onChange={(p) => { const r = range(p); setCustom(p === "custom"); if (r) go(...r); }} options={PRESETS} />
-      {preset === "month" && wholeMonth && <MonthNav value={wholeMonth} onChange={(m) => go(monthStart(m), monthEnd(m))} />}
-      {preset === "year" && wholeYear && <div className="inline-flex items-center rounded-lg border border-line bg-surface">
+      <Select label="Période" className="w-auto min-w-44 max-sm:min-w-0 max-sm:grow max-sm:basis-[calc(50%-0.25rem)]" value={preset} onChange={(p) => { const r = range(p); setCustom(p === "custom"); if (r) go(...r); }} options={PRESETS} />
+      {(accounts?.length ?? 0) > 1 && <Select label="Compte" className="w-auto min-w-40 max-sm:min-w-0 max-sm:grow max-sm:basis-[calc(50%-0.25rem)]" value={account || "all"} onChange={(v) => go(from, to, v === "all" ? "" : v)} options={[{ value: "all", label: "Tous les comptes" }, ...accounts!.map((a) => ({ value: a.id, label: a.name }))]} />}
+      {preset === "month" && wholeMonth && <MonthNav className="max-sm:flex-1" value={wholeMonth} onChange={(m) => go(monthStart(m), monthEnd(m))} />}
+      {preset === "year" && wholeYear && <div className="inline-flex items-center justify-between rounded-lg border border-line bg-surface max-sm:flex-1">
         <Button variant="ghost" size="icon" aria-label="Année précédente" onClick={() => go(`${wholeYear - 1}-01-01`, `${wholeYear - 1}-12-31`)}><ChevronLeft /></Button><span className="num px-2 font-medium" aria-live="polite">{wholeYear}</span>
         <Button variant="ghost" size="icon" aria-label="Année suivante" disabled={wholeYear >= Number(now.slice(0, 4))} onClick={() => go(`${wholeYear + 1}-01-01`, `${wholeYear + 1}-12-31`)}><ChevronRight /></Button></div>}
-      {(accounts?.length ?? 0) > 1 && <Select label="Compte" className="w-auto min-w-40" value={account || "all"} onChange={(v) => go(from, to, v === "all" ? "" : v)} options={[{ value: "all", label: "Tous les comptes" }, ...accounts!.map((a) => ({ value: a.id, label: a.name }))]} />}
-      {!!data?.expenses.length && <Button variant="secondary" aria-label="Copier pour Claude" onClick={() => setCopying(true)}><ClipboardCopy />Copier<span className="-ml-1 hidden sm:inline">pour Claude</span></Button>}
+      {!!data?.expenses.length && <Button variant="secondary" className="max-sm:flex-1" aria-label="Copier pour Claude" onClick={() => setCopying(true)}><ClipboardCopy />Copier<span className="-ml-1 hidden sm:inline">pour Claude</span></Button>}
     </>}>
       {copying && data && <CopyDialog build={(amounts) => expensesSummary(data, { amounts })} note="Relisez-le : le libellé d’un virement peut contenir le nom de quelqu’un." onOpenChange={setCopying} />}
       {preset === "custom" && <CustomPeriod from={from} to={to} onChange={go} />}
