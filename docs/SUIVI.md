@@ -7,6 +7,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Socle : Next.js 16, React 19, Prisma 6, aucune vulnérabilité connue au dernier `npm audit`
 - Import PDF, contrôlé par ses propres soldes : si le solde de départ plus les opérations lues ne donne pas le solde d'arrivée, l'écran le dit ; un relevé qui réunit plusieurs comptes demande lequel importer et propose le compte qui va avec (`src/lib/import/pdf.ts`, `account.ts`)
 - Import CSV, Excel, OFX et QIF de n'importe quelle banque (15 présentations de tableau testées, dépenses en positif remises à l'endroit), colonnes à la main en secours, avoirs de carte déduits de leur catégorie, doublons (même si le mois est réimporté dans un autre format), solde, annulation
+- Virements vers un livret lus dans le relevé du compte courant : l'import propose de mettre aussi à jour le livret, seulement pour ceux plus récents que son solde (`balanceAt`, `livretLinks`) et absents de son propre relevé
 - Catégories libres, classement automatique qui apprend, budgets par catégorie avec report
 - Paiement réparti entre plusieurs catégories (`splitId`, `splitTotal`, `joinSplits`) : le solde ne bouge pas, un nouvel import du même relevé reconnaît le paiement
 - Remboursements : une rentrée d'argent peut venir en déduction d'une catégorie de dépense (`refund`, `asSpending`)
@@ -42,6 +43,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - La zone géographique d'un fonds est déduite de son nom.
 - Fiscalité de l'assurance vie : estimation indicative.
 - Virement entre deux comptes de devises différentes : à saisir en deux opérations.
+- Un virement vers un livret n'est reconnu que si le relevé cite le livret (« Livret A », « LDDS », ou le nom donné dans Atlas).
 - Atlas ne répond qu'à l'ordinateur où il tourne : pas d'accès depuis le téléphone.
 
 ## Choix faits

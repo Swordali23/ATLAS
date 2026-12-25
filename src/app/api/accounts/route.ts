@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { round2 } from "@/lib/money";
+import { today, toDate } from "@/lib/dates";
 import { f, route } from "@/lib/server/api";
 import { listAccounts } from "@/lib/server/wealth";
 import { prisma } from "@/lib/prisma";
@@ -11,4 +12,4 @@ const schema = z.object({
   color: f.color.default("blue"), icon: f.icon.default("wallet"), institution: f.text.max(60).nullish(), interestRate: z.number().min(0).max(100).nullish(),
 });
 
-export const POST = route(async ({ body }) => { const data = await body(schema); return prisma.account.create({ data: { ...data, balance: round2(data.balance) } }); });
+export const POST = route(async ({ body }) => { const data = await body(schema); return prisma.account.create({ data: { ...data, balance: round2(data.balance), balanceAt: toDate(today()) } }); });
