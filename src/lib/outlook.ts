@@ -37,7 +37,8 @@ export function outlook(i: OutlookInput): OutlookPoint[] {
     }
     realEstate *= 1 + i.rates.realEstate / 100;
     others *= 1 + i.rates.others / 100;
-    for (const p of i.projects) if (p.year === i.startYear + y) cash += p.amount * Math.pow(1 + i.inflation / 100, y);
+    // Un projet de l'année en cours reste devant nous ; un projet passé ne compte plus.
+    for (const p of i.projects) if (p.year === i.startYear + y || (y === 1 && p.year === i.startYear)) cash += p.amount * Math.pow(1 + i.inflation / 100, y);
     if (cash < 0 && investments > 0) { const taken = Math.min(investments, -cash); investments -= taken; cash += taken; }
     if (investments < 0) { cash += investments; investments = 0; }
     out.push(at(y));

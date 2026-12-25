@@ -1,8 +1,8 @@
-import { decodeText, readPdf, tableFromText, type Cell, type PdfCheck, type PdfItem } from "@/lib/import";
+import { decodeText, readPdf, tableFromText, type Cell, type PdfItem, type PdfStatement } from "@/lib/import";
 
 const MAX = 20 * 1024 * 1024;
 
-export interface FileContent { table: Cell[][]; pdf?: PdfCheck }
+export interface FileContent { table: Cell[][]; /** Comptes trouvés dans un PDF ; `table` est celui qui a le plus d'opérations. */ pdf?: PdfStatement[] }
 
 async function readPdfFile(bytes: Uint8Array): Promise<FileContent> {
   const { getDocumentProxy } = await import("unpdf");
@@ -18,8 +18,8 @@ async function readPdfFile(bytes: Uint8Array): Promise<FileContent> {
   }
   if (!pages.some((p) => p.length)) throw new Error("Ce PDF est une image, sans texte à lire. Sur le site de votre banque, téléchargez le relevé d’origine, ou un export CSV, Excel ou OFX.");
   const read = readPdf(pages);
-  if (!read) throw new Error("Atlas n’a pas reconnu d’opérations dans ce PDF. Sur le site de votre banque, choisissez plutôt l’export CSV, Excel ou OFX.");
-  return { table: read.table, pdf: read.check };
+  if (!read.length) throw new Error("Atlas n’a pas reconnu d’opérations dans ce PDF. Sur le site de votre banque, choisissez plutôt l’export CSV, Excel ou OFX.");
+  return { table: read.reduce((a, b) => (b.count > a.count ? b : a)).table, pdf: read };
 }
 
 /** Lit un relevé CSV, Excel, OFX, QIF ou PDF dans le navigateur : le fichier ne quitte pas la machine. */

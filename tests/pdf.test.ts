@@ -5,7 +5,7 @@ import { pdfAmount } from "@/lib/import/pdf";
 /** Une page : chaque ligne est une liste de textes, « >x » pour un bord droit, « x » pour un bord gauche. */
 const page = (...rows: [string, string][][]): PdfItem[] => rows.flatMap((row, i) => row.map(([at, text]) => { const width = text.length * 4.5, right = at.startsWith(">"), x = right ? Number(at.slice(1)) - width : Number(at); return { text, x, right: x + width, y: 100 + i * 12, size: 9 }; }));
 const HEAD: [string, string][] = [["40", "Date"], ["140", "Nature des opérations"], [">450", "Débit"], [">545", "Crédit"]];
-const read = (...pages: PdfItem[][]) => { const r = readPdf(pages)!; return { ...r, rows: readStatement(r.table).rows.map((x) => [x.date, x.label, x.amount]), stated: readStatement(r.table).stated }; };
+const read = (...pages: PdfItem[][]) => { const r = readPdf(pages)[0]; return { ...r, rows: readStatement(r.table).rows.map((x) => [x.date, x.label, x.amount]), stated: readStatement(r.table).stated }; };
 
 describe("relevé PDF", () => {
   it("lit les colonnes débit et crédit, et vérifie les soldes", () => {
@@ -36,8 +36,13 @@ describe("relevé PDF", () => {
     const r = read(page(head, [["40", "03/11/2026"], ["140", "CARTE"], [">550", "-10,00 €"]]), page([["40", "04/11/2026"], ["140", "VIR"], [">550", "1 234,56 €"]]));
     expect(r.rows).toEqual([["2026-11-03", "CARTE", -10], ["2026-11-04", "VIR", 1234.56]]);
   });
+  it("sépare les comptes d'un même relevé, et suit un compte d'une page à l'autre", () => {
+    const old = (v: string): [string, string][] => [["140", "SOLDE PRECEDENT AU 31/10/2026"], [">545", v]], end = (v: string): [string, string][] => [["140", "SOLDE CREDITEUR AU 30/11/2026"], [">545", v]], card = (d: string, v: string): [string, string][] => [["40", d], ["140", "CARTE"], [">450", v]];
+    const r = readPdf([page([["40", "Compte de chèques n° 123"]], HEAD, old("100,00"), card("03/11", "10,00"), end("90,00")), page(HEAD, end("90,00"), card("04/11", "5,00"), end("85,00"), [["40", "Livret A n° 456"]], HEAD, old("500,00"), card("05/11", "50,00"), end("450,00"))]);
+    expect(r.map((x) => [x.name, x.count, x.check])).toEqual([["Compte de chèques n° 123", 2, { opening: 100, closing: 85, gap: 0 }], ["Livret A n° 456", 1, { opening: 500, closing: 450, gap: 0 }]]);
+  });
   it("montants et document sans opération", () => {
     expect(["1 234,56-", "−12,00 €", "1.234,56", "7,00 *"].map(pdfAmount)).toEqual([-1234.56, -12, 1234.56, 7]);
-    expect(readPdf([page([["40", "Bonjour"]], [["40", "Conditions générales du 01/01/2026"]])])).toBeNull();
+    expect(readPdf([page([["40", "Bonjour"]], [["40", "Conditions générales du 01/01/2026"]])])).toEqual([]);
   });
 });
