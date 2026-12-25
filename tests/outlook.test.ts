@@ -25,6 +25,10 @@ describe("projection du patrimoine", () => {
     expect(spend(-12_000)).toMatchObject({ cash: 0, investments: 3_000 });
     expect(spend(-20_000)).toMatchObject({ cash: -5_000, investments: 0 });
   });
+  it("un projet de l'année en cours compte encore, un projet passé non", () => {
+    const net = (year: number) => outlook({ ...base, projects: [{ name: "Travaux", year, amount: -1_000 }] })[1].net;
+    expect([net(2025), net(2026), net(2027), net(2028)]).toEqual([10_000, 9_000, 9_000, 10_000]);
+  });
   it("les scénarios encadrent le cas central", () => {
     const run = (s: "prudent" | "central" | "favorable") => outlook({ ...base, investments: 10_000, rates: shifted({ cash: 1, investments: 5, realEstate: 1, others: 0 }, s) })[3].net;
     expect(run("prudent")).toBeLessThan(run("central"));

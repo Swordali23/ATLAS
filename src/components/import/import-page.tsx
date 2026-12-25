@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, CircleAlert, Copy, FileSpreadsheet, FileUp, Lock, Tag, Undo2 } from "lucide-react";
+import { ArrowLeft, Check, CircleAlert, CircleCheck, Copy, FileSpreadsheet, FileUp, Lock, Tag, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -15,7 +15,7 @@ import { useConfirm } from "@/components/ui/dialog";
 import { AmountInput, Field, fromNumber, Input, Select, toNumber } from "@/components/ui/fields";
 import { api, errorMessage, refresh, save, useApi } from "@/lib/client";
 import { formatDay, formatDayShort, formatPeriod } from "@/lib/dates";
-import { closingBalance, merchantKey, readStatement, type Cell, type ColumnMapping, type Statement, type StatementRow } from "@/lib/import";
+import { closingBalance, merchantKey, readStatement, type Cell, type ColumnMapping, type PdfStatement, type Statement, type StatementRow } from "@/lib/import";
 import { round2, sum } from "@/lib/money";
 import { plural } from "@/lib/text";
 import type { AccountDto } from "@/lib/server/wealth";
@@ -24,7 +24,7 @@ import { MappingEditor } from "./mapping-editor";
 import { readFile } from "./read-file";
 
 interface Row extends StatementRow { description: string; category: string; guessed: "learned" | "keyword" | "none"; duplicate: boolean; similar: string | null; include: boolean; edited?: boolean; refund?: boolean }
-interface Loaded { name: string; table: Cell[][]; statement: Statement; format: string }
+interface Loaded { name: string; table: Cell[][]; statement: Statement; format: string; pdf?: PdfStatement[] }
 interface SavedMapping { mapping: ColumnMapping; headerIndex: number }
 const mappingKey = (format: string) => `mapping:${format}`.slice(0, 2000);
 interface Batch { id: string; fileName: string; count: number; periodStart: string; periodEnd: string; createdAt: string; account: { name: string } }
@@ -64,19 +64,26 @@ export function ImportPage() {
   const open = (list: FileList | File[]) => run(async () => {
     const loaded: Loaded[] = [];
     for (const file of [...list]) {
-      const table = await readFile(file);
+      const { table, pdf } = await readFile(file);
       let statement = readStatement(table);
       // Correspondance déjà corrigée à la main pour ce même format.
       const format = statement.signature;
       const { value: saved } = await api<{ value: SavedMapping | null }>("GET", `/api/settings?key=${encodeURIComponent(mappingKey(format))}`);
       if (saved) statement = readStatement(table, saved.mapping, saved.headerIndex);
-      loaded.push({ name: file.name, table, statement, format });
+      loaded.push({ name: file.name, table, statement, format, pdf });
     }
     setFiles(loaded);
     const broken = loaded.findIndex((l) => !l.statement.rows.length);
     setMapping(broken >= 0 ? broken : null);
     // Fichier déposé avant l'arrivée de la liste des comptes : on la demande.
     if (broken < 0) await prepare(loaded, account || usual(await api<AccountDto[]>("GET", "/api/accounts"))); else setRows(null);
+  });
+
+  /** Un PDF de plusieurs comptes : on importe celui que l'on choisit. */
+  const changeSection = (file: number, section: number) => run(async () => {
+    const next = files.map((l, i) => { if (i !== file) return l; const table = l.pdf![section].table; return { ...l, table, statement: readStatement(table) }; });
+    setFiles(next);
+    await prepare(next, account);
   });
 
   const changeAccount = (id: string) => { setAccount(id); if (files.length) void run(() => prepare(files, id, rows ?? [])); };
@@ -102,7 +109,7 @@ export function ImportPage() {
       {mapping !== null && files.length > 1 && <Field label="Fichier à corriger" className="max-w-sm"><Select value={String(mapping)} onChange={(v) => setMapping(Number(v))} options={files.map((l, i) => ({ value: String(i), label: l.name, hint: plural(l.statement.rows.length, "opération lue", "opérations lues") }))} /></Field>}
       {mapping !== null ? <MappingEditor key={mapping} file={files[mapping].name} table={files[mapping].table} statement={files[mapping].statement} busy={busy} onApply={applyMapping} onCancel={files[mapping].statement.rows.length ? () => setMapping(null) : undefined} />
         : !rows ? <Skeleton className="h-96 rounded-2xl" />
-        : <Review {...{ rows, files, accounts: accounts ?? [], account, newName, setNewName, busy }} setRows={(fn) => setRows((r) => (r ? fn(r) : r))} onAccount={changeAccount} onColumns={() => setMapping(0)}
+        : <Review {...{ rows, files, accounts: accounts ?? [], account, newName, setNewName, busy }} setRows={(fn) => setRows((r) => (r ? fn(r) : r))} onAccount={changeAccount} onSection={changeSection} onColumns={() => setMapping(0)}
             onImport={(balance) => run(async () => {
               const chosen = rows.filter((r) => r.include);
               let accountId = account;
@@ -124,9 +131,9 @@ function DropZone({ onFiles, busy, error }: { onFiles: (f: FileList) => void; bu
       <div className="flex flex-col items-center text-center">
         <span className="mb-4 grid size-14 place-items-center rounded-2xl bg-primary-soft text-primary"><FileSpreadsheet className="size-7" /></span>
         <h2 className="text-xl font-semibold">Déposez votre relevé ici</h2>
-        <p className="mt-1 max-w-md text-muted">Fichier CSV, Excel (.xlsx), OFX ou QIF, de n’importe quelle banque et sur la période de votre choix. Plusieurs fichiers du même compte à la fois, c’est possible.</p>
+        <p className="mt-1 max-w-md text-muted">Fichier CSV, Excel (.xlsx), OFX, QIF ou PDF, de n’importe quelle banque et sur la période de votre choix. Plusieurs fichiers du même compte à la fois, c’est possible.</p>
         <Button size="lg" className="mt-6" pending={busy} onClick={() => input.current?.click()}><FileUp />Choisir un fichier</Button>
-        <input ref={input} type="file" multiple accept=".csv,.tsv,.txt,.xlsx,.xls,.ofx,.qfx,.qif" className="hidden" aria-label="Fichier de relevé" onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
+        <input ref={input} type="file" multiple accept=".csv,.tsv,.txt,.xlsx,.xls,.ofx,.qfx,.qif,.pdf" className="hidden" aria-label="Fichier de relevé" onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
         {error && <Notice tone="bad" icon={CircleAlert} className="mt-5 max-w-lg text-left"><span role="alert">{error}</span></Notice>}
         <p className="mt-6 flex items-center gap-2 text-sm text-muted"><Lock className="size-4 shrink-0" />Le fichier est lu sur votre ordinateur et n’est envoyé nulle part.</p>
       </div>
@@ -150,9 +157,9 @@ function History() {
 type View = "all" | "unsorted" | "skipped";
 type BalanceMode = "add" | "keep" | "set";
 
-function Review({ rows, setRows, files, accounts, account, newName, setNewName, busy, onAccount, onColumns, onImport }: {
+function Review({ rows, setRows, files, accounts, account, newName, setNewName, busy, onAccount, onSection, onColumns, onImport }: {
   rows: Row[]; setRows: (fn: (r: Row[]) => Row[]) => void; files: Loaded[]; accounts: AccountDto[]; account: string; newName: string; setNewName: (v: string) => void; busy: boolean;
-  onAccount: (id: string) => void; onColumns: () => void; onImport: (balance: { mode: "add" | "keep" } | { mode: "set"; value: number }) => void;
+  onAccount: (id: string) => void; onSection: (file: number, section: number) => void; onColumns: () => void; onImport: (balance: { mode: "add" | "keep" } | { mode: "set"; value: number }) => void;
 }) {
   const { find } = useCategories();
   const m = useMoney();
@@ -199,6 +206,10 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
 
   return (
     <>
+      {files.map((f, i) => (f.pdf && f.pdf.length > 1 ? <Card key={`compte-${i}`} className="p-5"><Field label="Ce relevé réunit plusieurs comptes. Lequel importer ?" hint="Importez ensuite le même fichier pour les autres."><Select value={String(f.pdf.findIndex((x) => x.table === f.table))} onChange={(v) => onSection(i, Number(v))} options={f.pdf.map((x, k) => ({ value: String(k), label: x.name || `Compte ${k + 1}`, hint: plural(x.count, "opération") }))} /></Field></Card> : null))}
+      {files.map((f, i) => { const check = f.pdf?.find((x) => x.table === f.table)?.check; if (!check) return null; const { gap, opening, closing } = check, name = files.length > 1 ? `${f.name} : ` : ""; return gap === 0
+        ? <Notice key={i} tone="good" icon={CircleCheck}>{name}PDF vérifié. Le solde de départ, {m.full(opening!, currency)}, plus les opérations lues donne bien le solde d’arrivée, {m.full(closing!, currency)}.</Notice>
+        : <Notice key={i} tone="warn" icon={CircleAlert}>{name}{gap === null ? "Ce PDF n’indique pas ses soldes de départ et d’arrivée : Atlas ne peut pas vérifier que tout a été lu. Comparez le nombre d’opérations et les totaux avec votre relevé." : `Il y a un écart de ${m.full(Math.abs(gap), currency)} entre les opérations lues et les soldes du relevé : une ligne manque ou a été mal lue. Vérifiez la liste, ou préférez l’export CSV de votre banque.`}</Notice>; })}
       <Card className="p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div><h2 className="display text-2xl font-semibold">{formatPeriod(dates[0], dates[dates.length - 1])}</h2><p className="text-muted">{plural(chosen.length, "opération à importer", "opérations à importer")}{rows.length > chosen.length && ` sur ${rows.length}`}</p></div>

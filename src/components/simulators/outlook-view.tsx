@@ -57,7 +57,7 @@ export function OutlookView({ saved, net, average }: { saved: Form | null; net: 
         <Field label="Dépenses par mois" error={values.expense} hint="Pour savoir quand vos placements pourraient les couvrir."><AmountInput value={s.expense} onValue={(v) => set({ expense: v })} placeholder={m.hidden ? "" : fromNumber(Math.round(average.expense))} /></Field>
         <hr className="border-line" />
         <div><div className="flex items-center justify-between gap-3"><p className="font-medium">Vos projets</p><Button size="sm" variant="secondary" onClick={() => setAdding(true)}><Plus />Ajouter</Button></div>
-          {projects.length ? <ul className="mt-2">{projects.map((p, i) => <li key={`${p.name}${p.year}${i}`} className="flex items-center gap-3 py-1.5"><span className="min-w-0 flex-1 truncate">{p.name} <span className="text-sm text-muted">en {p.year}</span></span><Money value={p.amount} sign tone round className="font-semibold" /><Button size="icon-sm" variant="ghost" aria-label={`Retirer ${p.name}`} onClick={() => save(projects.filter((_, k) => k !== i))}><X /></Button></li>)}</ul> : <p className="mt-1 text-sm text-muted">Travaux, voiture, héritage : une somme qui sort ou qui entre une année donnée.</p>}</div>
+          {projects.length ? <ul className="mt-2">{projects.map((p, i) => <li key={`${p.name}${p.year}${i}`} className="flex items-center gap-3 py-1.5"><span className="min-w-0 flex-1 truncate">{p.name} <span className="text-sm text-muted">{p.year < startYear ? `prévu en ${p.year}, passé` : p.year > startYear + years ? `en ${p.year}, après la période` : `en ${p.year}`}</span></span><Money value={p.amount} sign tone round className="font-semibold" /><Button size="icon-sm" variant="ghost" aria-label={`Retirer ${p.name}`} onClick={() => save(projects.filter((_, k) => k !== i))}><X /></Button></li>)}</ul> : <p className="mt-1 text-sm text-muted">Travaux, voiture, héritage : une somme qui sort ou qui entre une année donnée.</p>}</div>
       </Card>
       {badYears || Object.values(values).some(Boolean) ? <Fix /> : <div className="space-y-5">
         <Card><div className="flex flex-wrap items-start justify-between gap-4 px-5 pt-5 sm:px-6"><div><p className="text-muted">En {end.year}, en euros d’aujourd’hui</p><p className="display text-5xl font-semibold">{m.round(end[shown])}</p><p className="mt-1 text-muted">entre {m.round(low[low.length - 1][shown])} et {m.round(high[high.length - 1][shown])} selon les marchés</p></div>
@@ -82,7 +82,7 @@ function ProjectDialog({ startYear, onOpenChange, onAdd }: { startYear: number; 
     const n = toNumber(amount), y = Number(year);
     if (!name.trim()) throw new Error("Donnez un nom au projet.");
     if (n === null || n <= 0) throw new Error("Indiquez un montant supérieur à zéro.");
-    if (!Number.isInteger(y) || y <= startYear || y > startYear + 50) throw new Error(`Choisissez une année à partir de ${startYear + 1}.`);
+    if (!Number.isInteger(y) || y < startYear || y > startYear + 50) throw new Error(`Choisissez une année à partir de ${startYear}.`);
     onAdd({ name: name.trim(), year: y, amount: kind === "out" ? -n : n });
   };
   return <FormDialog open onOpenChange={onOpenChange} title="Nouveau projet" submitLabel="Ajouter" onSubmit={submit}>

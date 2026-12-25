@@ -39,7 +39,7 @@ git pull
 | **Accueil** | Patrimoine, reste à dépenser ce mois-ci, choses à regarder |
 | **Budget** | Une limite par catégorie, report d'un mois sur l'autre, proposition à partir de vos moyennes |
 | **Opérations** | Recherche, filtres, classement en un clic ou en masse, remboursements déduits de la dépense |
-| **Import** | Relevé CSV, Excel, OFX ou QIF de n'importe quelle banque, doublons repérés, annulation possible |
+| **Import** | Relevé CSV, Excel, OFX, QIF ou PDF de n'importe quelle banque, doublons repérés, annulation possible |
 | **Bilan** | Dépenses d'un mois ou de la période du relevé, comparées à la période d'avant, avec ce qui est à vérifier (doublon, hausse, montant inhabituel), des pistes d'économies et un résumé à copier dans Claude |
 | **Abonnements** | Échéances suivies, calendrier du mois, solde prévu à 30 jours et sur 12 mois, abonnements et hausses de prix repérés tout seuls |
 | **Patrimoine** | Comptes, immobilier, crédits avec amortissement, autres biens (voiture, montre, or…), vues nette, brute et financière, rapport PDF |
