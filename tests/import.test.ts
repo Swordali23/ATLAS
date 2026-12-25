@@ -1,6 +1,6 @@
 import { statementsDue } from "@/lib/import/due";
 import { describe, expect, it } from "vitest";
-import { cleanLabel, closingBalance, decodeText, findCopies, fingerprint, markDuplicates, merchantKey, readStatement, tableFromText, withoutMonth } from "@/lib/import";
+import { cleanLabel, closingBalance, decodeText, findCopies, fingerprint, isGeneric, markDuplicates, merchantKey, readStatement, tableFromText, withoutMonth } from "@/lib/import";
 import { parseAmount, parseAmountExpression } from "@/lib/money";
 
 const read = (s: string) => readStatement(tableFromText(s));
@@ -253,5 +253,20 @@ describe("relevés à importer", () => {
     expect(statementsDue([of("livret", "2026-12-05", "2027-01-04")], "2027-01-10")).toEqual([]);
     expect(statementsDue([of("ancien", "2026-03-31"), of("courant", "2026-12-31")], "2027-01-10")).toEqual([]);
     expect(statementsDue([of("seul", "2026-06-15")], "2027-01-10")).toEqual([{ account: "seul", month: "2026-12", since: "2026-06" }]);
+  });
+});
+
+describe("relevés sans titres de colonnes ou incomplets", () => {
+  it("lit une colonne D/C", () => {
+    expect(brief("01/12/2026;EDF;45,10;D\n02/12/2026;ACME SAS;1 200,00;C\n;Total;1 154,90;")).toEqual([["2026-12-01", "EDF", -45.1], ["2026-12-02", "ACME SAS", 1200]]);
+  });
+  it("reconnaît des débits seuls à la colonne vide d'à côté", () => {
+    expect(brief("01/12/2026;EDF;45,10;\n02/12/2026;SNCF;30,00;")).toEqual([["2026-12-01", "EDF", -45.1], ["2026-12-02", "SNCF", -30]]);
+    expect(brief("01/12/2026;ACME SAS;;1 200,00")).toEqual([["2026-12-01", "ACME SAS", 1200]]);
+  });
+  it("garde une opération sans libellé, sans en tirer de règle", () => {
+    const [, row] = brief("Date;Libellé;Montant\n01/12/2026;EDF;-45,10\n02/12/2026;;-12,00");
+    expect(row).toEqual(["2026-12-02", "Opération sans libellé", -12]);
+    expect(isGeneric(merchantKey(row[1] as string))).toBe(true);
   });
 });
