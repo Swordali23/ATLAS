@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import { MappingEditor } from "./mapping-editor";
 import { readFile } from "./read-file";
 
-interface Row extends StatementRow { description: string; category: string; guessed: "learned" | "keyword" | "none"; duplicate: boolean; similar: string | null; include: boolean; edited?: boolean; refund?: boolean }
+interface Row extends StatementRow { description: string; category: string; guessed: "learned" | "keyword" | "none"; duplicate: boolean; similar: string | null; include: boolean; edited?: boolean; refund?: boolean; livret: string | null }
 interface Loaded { name: string; table: Cell[][]; statement: Statement; format: string; pdf?: PdfStatement[] }
 interface SavedMapping { mapping: ColumnMapping; headerIndex: number }
 const mappingKey = (format: string) => `mapping:${format}`.slice(0, 2000);
@@ -49,13 +49,13 @@ export function ImportPage() {
   const prepare = async (loaded: Loaded[], accountId: string, keep: Row[] = []) => {
     const all = loaded.flatMap((l) => l.statement.rows);
     if (!all.length) { setRows(null); return; }
-    const info = await api<Pick<Row, "description" | "category" | "duplicate" | "similar" | "refund">[] & { source: Row["guessed"] }[]>("POST", "/api/import/preview", { accountId: accountId === NEW ? null : accountId, rows: all.map(({ date, label, details, amount }) => ({ date, label, details, amount })) });
+    const info = await api<Pick<Row, "description" | "category" | "duplicate" | "similar" | "refund" | "livret">[] & { source: Row["guessed"] }[]>("POST", "/api/import/preview", { accountId: accountId === NEW ? null : accountId, rows: all.map(({ date, label, details, amount }) => ({ date, label, details, amount })) });
     // Même relevé, autre compte : les corrections déjà faites restent.
     const same = keep.length === all.length;
     setRows(all.map((r, i) => {
       const old = same ? keep[i] : undefined, auto = !info[i].duplicate && !info[i].similar;
       const chosen = old && old.include !== (!old.duplicate && !old.similar);
-      return { ...r, description: old?.edited ? old.description : info[i].description, category: old?.edited ? old.category : info[i].category, edited: old?.edited, refund: old?.edited ? old.refund : info[i].refund, guessed: info[i].source, duplicate: info[i].duplicate, similar: info[i].similar, include: chosen ? old.include : auto };
+      return { ...r, description: old?.edited ? old.description : info[i].description, category: old?.edited ? old.category : info[i].category, edited: old?.edited, refund: old?.edited ? old.refund : info[i].refund, guessed: info[i].source, duplicate: info[i].duplicate, similar: info[i].similar, livret: info[i].livret, include: chosen ? old.include : auto };
     }));
   };
 
@@ -119,11 +119,11 @@ export function ImportPage() {
       {mapping !== null ? <MappingEditor key={mapping} file={files[mapping].name} table={files[mapping].table} statement={files[mapping].statement} busy={busy} onApply={applyMapping} onCancel={files[mapping].statement.rows.length ? () => setMapping(null) : undefined} />
         : !rows ? <Skeleton className="h-96 rounded-2xl" />
         : <Review key={files.map((f) => f.pdf?.findIndex((x) => x.table === f.table) ?? 0).join()} {...{ rows, files, accounts: accounts ?? [], account, newName, setNewName, busy }} setRows={(fn) => setRows((r) => (r ? fn(r) : r))} onAccount={changeAccount} onColumns={() => setMapping(0)}
-            onImport={(balance) => run(async () => {
+            onImport={(balance, linked) => run(async () => {
               const chosen = rows.filter((r) => r.include);
               let accountId = account;
               if (account === NEW) { if (!newName.trim()) throw new Error("Donnez un nom au compte."); accountId = (await api<{ id: string }>("POST", "/api/accounts", { name: newName.trim(), type: savingsName(newName) ? "savings" : "checking" })).id; setAccount(accountId); }
-              const r = await api<{ imported: number; from: string; to: string }>("POST", "/api/import", { accountId, fileName: files.map((f) => f.name).join(", ").slice(0, 300), balance, rows: chosen.map((c) => ({ date: c.date, description: c.description.trim() || c.label.slice(0, 200), rawLabel: c.label.slice(0, 1000), category: c.category, amount: c.amount, refund: !!c.refund })) });
+              const r = await api<{ imported: number; from: string; to: string }>("POST", "/api/import", { accountId, fileName: files.map((f) => f.name).join(", ").slice(0, 300), balance, rows: chosen.map((c) => ({ date: c.date, description: c.description.trim() || c.label.slice(0, 200), rawLabel: c.label.slice(0, 1000), category: c.category, amount: c.amount, refund: !!c.refund, livret: linked(c) })) });
               await refresh();
               toast.success(`${plural(r.imported, "opération importée", "opérations importées")}`);
               router.push(`/bilan?du=${r.from}&au=${r.to}&import=1`);
@@ -168,7 +168,7 @@ type BalanceMode = "add" | "keep" | "set";
 
 function Review({ rows, setRows, files, accounts, account, newName, setNewName, busy, onAccount, onColumns, onImport }: {
   rows: Row[]; setRows: (fn: (r: Row[]) => Row[]) => void; files: Loaded[]; accounts: AccountDto[]; account: string; newName: string; setNewName: (v: string) => void; busy: boolean;
-  onAccount: (id: string) => void; onColumns: () => void; onImport: (balance: { mode: "add" | "keep" } | { mode: "set"; value: number }) => void;
+  onAccount: (id: string) => void; onColumns: () => void; onImport: (balance: { mode: "add" | "keep" } | { mode: "set"; value: number }, linked: (r: Row) => string | null) => void;
 }) {
   const { find } = useCategories();
   const m = useMoney();
@@ -203,6 +203,11 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
   const currency = current?.currency ?? "EUR";
   const mismatch = foreign.length > 0 && foreign.some((c) => c !== currency) && !!current;
 
+  // Virements vers un livret ou depuis lui, pas encore dans son solde. Classée ailleurs, la ligne n'en est plus un.
+  const [left, setLeft] = React.useState<string[]>([]);
+  const isLinked = (r: Row) => !!r.livret && !r.refund && neutral(r);
+  const livrets = accounts.flatMap((a) => { const list = chosen.filter((r) => isLinked(r) && r.livret === a.id); return list.length ? [{ ...a, moves: list.length, delta: -sum(list.map((r) => r.amount)) }] : []; });
+
   const setCategory = (index: number, category: string, refund: boolean) => {
     const row = rows[index];
     // Un remboursement ne dit rien des autres : pas de règle retenue.
@@ -233,6 +238,12 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
               { value: "set", label: "Indiquer le solde exact" }]} /></Field>
             {mode === "set" && <Field label="Solde exact"><AmountInput value={exact} onValue={setExact} placeholder="0,00" /></Field>}</div>
         </div>
+        {livrets.map((l) => (
+          <label key={l.id} className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl bg-sunken/60 px-4 py-3">
+            <Checkbox className="mt-0.5" checked={!left.includes(l.id)} onCheckedChange={(v) => setLeft((x) => (v === true ? x.filter((id) => id !== l.id) : [...x, l.id]))} />
+            <span className="min-w-0"><span className="block font-medium">Mettre aussi à jour « {l.name} » : <Money value={l.balance} currency={l.currency} /> → <Money value={round2(l.balance + l.delta)} currency={l.currency} /></span>
+              <span className="block text-sm text-muted">{plural(l.moves, "virement")} de ce relevé, plus {l.moves > 1 ? "récents" : "récent"} que le solde que vous avez pour ce livret.</span></span>
+          </label>))}
       </Card>
 
       {mismatch && <Notice tone="warn" icon={CircleAlert}>Le relevé est en {foreign.join(", ")} alors que ce compte est en {currency}. Vérifiez que c’est le bon compte.</Notice>}
@@ -260,7 +271,7 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
 
       <div data-bottom-bar className="sticky bottom-[72px] z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-5 py-3.5 shadow-pop lg:bottom-4">
         <p className="flex items-center gap-2 text-sm">{unsorted ? <><Tag className="size-4 text-warn" />{plural(unsorted, "opération sans catégorie", "opérations sans catégorie")}. Vous pourrez aussi les classer plus tard.</> : <><Check className="size-4 text-good" />Tout est classé.</>}</p>
-        <Button pending={busy} disabled={!chosen.length} onClick={() => { const value = toNumber(exact); if (mode === "set" && value === null) { toast.error("Indiquez le solde exact du compte."); return; } onImport(mode === "set" ? { mode, value: value! } : { mode }); }}>Importer {plural(chosen.length, "opération")}</Button>
+        <Button pending={busy} disabled={!chosen.length} onClick={() => { const value = toNumber(exact); if (mode === "set" && value === null) { toast.error("Indiquez le solde exact du compte."); return; } onImport(mode === "set" ? { mode, value: value! } : { mode }, (r) => (isLinked(r) && !left.includes(r.livret!) ? r.livret : null)); }}>Importer {plural(chosen.length, "opération")}</Button>
       </div>
     </>
   );

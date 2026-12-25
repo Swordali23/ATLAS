@@ -1,6 +1,6 @@
 import { statementsDue } from "@/lib/import/due";
 import { describe, expect, it } from "vitest";
-import { cleanLabel, closingBalance, decodeText, findCopies, fingerprint, isGeneric, markDuplicates, merchantKey, readStatement, tableFromText, withoutMonth } from "@/lib/import";
+import { cleanLabel, closingBalance, decodeText, findCopies, fingerprint, isGeneric, markDuplicates, merchantKey, readStatement, tableFromText, withoutMonth, livretLinks } from "@/lib/import";
 import { parseAmount, parseAmountExpression } from "@/lib/money";
 
 const read = (s: string) => readStatement(tableFromText(s));
@@ -268,5 +268,24 @@ describe("relevés sans titres de colonnes ou incomplets", () => {
     const [, row] = brief("Date;Libellé;Montant\n01/12/2026;EDF;-45,10\n02/12/2026;;-12,00");
     expect(row).toEqual(["2026-12-02", "Opération sans libellé", -12]);
     expect(isGeneric(merchantKey(row[1] as string))).toBe(true);
+  });
+});
+
+describe("virements vers un livret", () => {
+  const a = { id: "a", name: "Livret A", balanceAt: "2026-12-10" }, ldds = { id: "d", name: "LDDS", balanceAt: "2026-12-10" };
+  const row = (date: string, label: string, amount: number) => ({ date, label, amount });
+  it("ne propose que ceux que le solde du livret ne compte pas", () => {
+    const rows = [row("2026-12-10", "VIR LIVRET A", -100), row("2026-12-12", "VIR LIVRET A", -200), row("2026-12-13", "VIR DEPUIS LDDS", 50), row("2026-12-14", "CARREFOUR", -30)];
+    expect(livretLinks(rows, [a, ldds], [])).toEqual([null, "a", "d", null]);
+  });
+  it("laisse ceux que le relevé du livret a déjà apportés", () => {
+    const known = [{ accountId: "a", date: "2026-12-13", amount: 200 }];
+    expect(livretLinks([row("2026-12-12", "VIR LIVRET A", -200), row("2026-12-12", "VIR LIVRET A", -200)], [a], known)).toEqual([null, "a"]);
+  });
+  it("ne devine pas entre deux livrets", () => {
+    expect(livretLinks([row("2026-12-12", "VIR EPARGNE", -200)], [a, ldds], [])).toEqual([null]);
+    expect(livretLinks([row("2026-12-12", "VIR EPARGNE", -200)], [a], [])).toEqual(["a"]);
+    expect(livretLinks([row("2026-12-12", "VIR PEL", -200)], [a], [])).toEqual([null]);
+    expect(livretLinks([row("2026-12-12", "VIR VERS VACANCES", -200)], [a, { ...ldds, name: "Vacances" }], [])).toEqual(["d"]);
   });
 });

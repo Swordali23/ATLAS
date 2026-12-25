@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { round2 } from "@/lib/money";
 import { TRANSFER_CATEGORY } from "@/lib/categories";
+import { today, toDate } from "@/lib/dates";
 import { shareBalances } from "@/lib/goals";
 import { f, route } from "@/lib/server/api";
 import { euroConverter } from "@/lib/server/queries";
@@ -12,7 +13,11 @@ const schema = z.object({
   institution: f.text.max(60).nullable(), interestRate: z.number().min(0).max(100).nullable(), isArchived: z.boolean(),
 }).partial();
 
-export const PATCH = route(async ({ params, body }) => { const data = await body(schema); return prisma.account.update({ where: { id: params.id }, data: { ...data, ...(data.balance !== undefined && { balance: round2(data.balance) }) } }); });
+export const PATCH = route(async ({ params, body }) => {
+  const data = await body(schema), balance = data.balance === undefined ? undefined : round2(data.balance);
+  const old = await prisma.account.findUniqueOrThrow({ where: { id: params.id } });
+  return prisma.account.update({ where: { id: params.id }, data: { ...data, balance, ...(balance !== undefined && balance !== old.balance && { balanceAt: toDate(today()) }) } });
+});
 
 /** Nom actuel de « Virement interne », recréée si elle a été supprimée. */
 async function internal(tx: Tx, kind: "expense" | "income") {

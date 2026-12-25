@@ -25,6 +25,7 @@ model Account {
   institution           String?
   interestRate          Float? // livrets : taux annuel en %
   isArchived            Boolean                @default(false)
+  balanceAt             DateTime? // jour où le solde a été saisi ou lu : un virement plus récent n'y est pas encore
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
   transactions          Transaction[]          @relation("TransactionFrom")
