@@ -1,3 +1,4 @@
+import { statementsDue } from "@/lib/import/due";
 import { describe, expect, it } from "vitest";
 import { cleanLabel, closingBalance, decodeText, findCopies, fingerprint, markDuplicates, merchantKey, readStatement, tableFromText, withoutMonth } from "@/lib/import";
 import { parseAmount, parseAmountExpression } from "@/lib/money";
@@ -238,5 +239,19 @@ describe("libellés qui portent le nom du mois", () => {
   it("retire le type de remboursement du nom", () => {
     expect(cleanLabel("REMBOURSEMENT CARTE X1234 ZARA 02/12")).toBe("Zara");
     expect(cleanLabel("REMBOURSEMENT CPAM")).toBe("Remboursement CPAM");
+  });
+});
+
+describe("relevés à importer", () => {
+  const of = (accountId: string, periodEnd: string, importedOn = periodEnd) => ({ accountId, accountName: accountId, periodEnd, importedOn });
+  it("rappelle le mois d'avant dès le 3, compte par compte", () => {
+    const list = [of("courant", "2026-11-30"), of("courant", "2026-12-24"), of("joint", "2026-10-31"), of("livret", "2026-12-30")];
+    expect(statementsDue(list, "2027-01-02")).toEqual([]);
+    expect(statementsDue(list, "2027-01-03")).toEqual([{ account: "courant", month: "2026-12", since: "2026-12" }, { account: "joint", month: "2026-12", since: "2026-11" }]);
+  });
+  it("ne réclame pas un mois calme déjà téléchargé, ni un compte abandonné", () => {
+    expect(statementsDue([of("livret", "2026-12-05", "2027-01-04")], "2027-01-10")).toEqual([]);
+    expect(statementsDue([of("ancien", "2026-03-31"), of("courant", "2026-12-31")], "2027-01-10")).toEqual([]);
+    expect(statementsDue([of("seul", "2026-06-15")], "2027-01-10")).toEqual([{ account: "seul", month: "2026-12", since: "2026-06" }]);
   });
 });

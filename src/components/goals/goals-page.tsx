@@ -81,7 +81,7 @@ function GoalDialog({ goal, draft, onOpenChange }: { goal: Goal | null; draft?: 
   const { data: accounts } = useApi<AccountDto[]>("/api/accounts");
   const [name, setName] = React.useState(goal?.name ?? draft?.name ?? "");
   const [target, setTarget] = React.useState(fromNumber(goal?.targetAmount));
-  const [current, setCurrent] = React.useState(fromNumber(goal?.currentAmount || null));
+  const [current, setCurrent] = React.useState(fromNumber((goal?.accountId ? goal.current : goal?.currentAmount) || null));
   const [deadline, setDeadline] = React.useState(goal?.deadline ?? "");
   const [account, setAccount] = React.useState(goal?.accountId ?? "none");
   const [icon, setIcon] = React.useState(goal?.icon ?? draft?.icon ?? "target");

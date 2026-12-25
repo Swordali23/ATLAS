@@ -17,7 +17,8 @@ import { Card, CardHeader, ErrorState, Meter, Segmented, Skeleton } from "@/comp
 import { Button } from "@/components/ui/button";
 import { AccountDialog } from "@/components/wealth/account-dialog";
 import { useApi } from "@/lib/client";
-import { addDays, currentMonth, daysBetween, formatMonth, formatMonthName, monthEnd, monthStart, today } from "@/lib/dates";
+import { statementsDue } from "@/lib/import/due";
+import { addDays, currentMonth, formatMonth, formatMonthName, monthEnd, monthStart, today } from "@/lib/dates";
 import { formatPercent } from "@/lib/money";
 import { plural } from "@/lib/text";
 import type { BudgetDto, ReportDto, TxDto } from "@/lib/server/queries";
@@ -92,7 +93,7 @@ function MonthCard({ budget: b }: { budget: BudgetDto | undefined }) {
 
 function Todo({ budget, recent, net }: { budget: BudgetDto | undefined; recent: Recent; net: NetWorthDto }) {
   const { data: badges, error: e1 } = useApi<{ alerts: number; unsorted: number }>("/api/badges");
-  const { data: imports, error: e2 } = useApi<{ periodEnd: string }[]>("/api/imports");
+  const { data: imports, error: e2 } = useApi<{ accountId: string; periodEnd: string; createdAt: string; account: { name: string } }[]>("/api/imports");
   const forecasts = useForecasts();
   const month = currentMonth();
   const { data: report, error: e3 } = useApi<ReportDto>(`/api/report?from=${monthStart(month)}&to=${monthEnd(month)}`);
@@ -108,8 +109,9 @@ function Todo({ budget, recent, net }: { budget: BudgetDto | undefined; recent: 
   if (odd) items.push({ icon: ScanSearch, text: `${plural(odd, "point", "points")} à vérifier dans vos dépenses`, href: "/bilan", tone: "warn" });
   if (badges?.unsorted) items.push({ icon: Tag, text: plural(badges.unsorted, "opération à classer", "opérations à classer"), href: "/transactions?categorie=Autre" });
   for (const f of forecasts ?? []) if (f.low < 0 && f.account.balance >= 0) items.unshift({ icon: CircleAlert, text: `${f.account.name} : ${overdraft(f.lowDate).toLowerCase()}`, href: "/recurrents", tone: "warn" });
-  const last = imports?.length ? imports.map((i) => i.periodEnd).sort().at(-1)! : null;
-  if (last && daysBetween(last, today()) > 31) items.push({ icon: FileUp, text: `Dernier relevé importé il y a ${daysBetween(last, today())} jours`, href: "/import" });
+  const due = statementsDue((imports ?? []).map((i) => ({ accountId: i.accountId, accountName: i.account.name, periodEnd: i.periodEnd, importedOn: today(new Date(i.createdAt)) })), today());
+  if (due.length > 2) items.push({ icon: FileUp, text: `${due.length} comptes ont un relevé à importer`, href: "/import" });
+  else for (const d of due) { const name = formatMonthName(d.month).toLowerCase(); items.push({ icon: FileUp, text: d.since === d.month ? `${d.account} : relevé ${/^[aeio]/.test(name) ? "d’" : "de "}${name} à importer` : `${d.account} : relevés à importer depuis ${formatMonthName(d.since).toLowerCase()}`, href: "/import" }); }
   if (!recent.total) items.push({ icon: FileUp, text: "Importer un premier relevé", href: "/import" });
   return (
     <Card className="flex-1 pb-3"><CardHeader title="À regarder" />
