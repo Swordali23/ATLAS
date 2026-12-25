@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
   agentRules: false,
   // Une sauvegarde de plusieurs années dépasse les 10 Mo autorisés par défaut.
   experimental: { proxyClientMaxBodySize: "300mb", agentUpgrade: false },
+  // Aucun autre site ne peut afficher Atlas dans sa page pour y faire cliquer à votre insu.
+  async headers() {
+    return [{ source: "/:path*", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }, { key: "X-Frame-Options", value: "DENY" }, { key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "no-referrer" }] }];
+  },
   async redirects() {
     return [
       { source: "/dashboard", destination: "/", permanent: false },
