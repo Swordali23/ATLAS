@@ -18,7 +18,7 @@ interface Analysis {
   classes: Record<string, number>; target: Record<string, number> | null; regions: { name: string; value: number; share: number }[]; score: number; parts: ScorePart[];
   performance: { symbol: string; name: string; gain: number; percent: number }[]; advice: ReturnType<typeof advice>; count: number;
 }
-const CLASSES = ["Liquidités", "Actions et fonds", "Obligations", "Assurance vie", "Crypto", "Immobilier", "Autres placements"];
+const CLASSES = ["Liquidités", "Actions et fonds", "Obligations", "Assurance vie", "Crypto", "Immobilier", "Autres placements", "Autres biens"];
 
 export function AnalysisView() {
   const { data: a, error, mutate } = useApi<Analysis>("/api/analysis");

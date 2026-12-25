@@ -42,7 +42,7 @@ git pull
 | **Import** | Relevé CSV, Excel, OFX ou QIF de n'importe quelle banque, doublons repérés, annulation possible |
 | **Bilan** | Dépenses d'un mois ou de la période du relevé, comparées à la période d'avant, avec ce qui est à vérifier (doublon, hausse, montant inhabituel), des pistes d'économies et un résumé à copier dans Claude |
 | **Abonnements** | Échéances suivies, solde prévu à 30 jours, abonnements et hausses de prix repérés tout seuls |
-| **Patrimoine** | Comptes, immobilier, crédits avec amortissement, rapport PDF |
+| **Patrimoine** | Comptes, immobilier, crédits avec amortissement, autres biens (voiture, montre, or…), vues nette, brute et financière, rapport PDF |
 | **Investissements** | PEA, compte-titres, crypto, assurance vie, dividendes, alertes de prix, analyse, résumé à copier dans Claude |
 | **Objectifs** | Combien mettre de côté chaque mois pour y arriver |
 | **Simulateurs** | Achat immobilier, épargne, retraite |

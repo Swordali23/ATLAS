@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { ASSET_KINDS, type AssetKind } from "@/lib/assets";
 import { f } from "./api";
 
 export const PORTFOLIO_TYPES = ["PEA", "CTO", "CRYPTO", "EPARGNE", "ASSURANCE_VIE", "PER", "OTHER"] as const;
@@ -27,5 +28,10 @@ export const loanSchema = z.object({
 export const realEstateSchema = z.object({
   name: f.text.max(60), type: z.enum(["residence_principale", "secondaire", "locatif", "sci", "autre"]).default("residence_principale"),
   purchasePrice: f.positive, currentValue: f.positive, purchaseDate: f.day, surface: f.positive.nullish(), address: z.string().trim().max(200).nullish(),
-  loanId: f.id.nullish(), monthlyRent: f.zeroPlus.nullish(), monthlyCharges: f.zeroPlus.nullish(),
+  loanId: f.id.nullish(), monthlyRent: f.zeroPlus.nullish(), monthlyCharges: f.zeroPlus.nullish(), share: z.number().positive().max(100).default(100),
+});
+
+export const assetSchema = z.object({
+  name: f.text.max(60), type: z.enum(Object.keys(ASSET_KINDS) as [AssetKind, ...AssetKind[]]), purchasePrice: f.zeroPlus, purchaseDate: f.day,
+  currentValue: f.zeroPlus, valuedAt: f.day, yearlyChange: z.number().min(-90).max(50).default(0), share: z.number().positive().max(100).default(100), notes: f.longText.nullish(),
 });

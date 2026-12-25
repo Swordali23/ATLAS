@@ -69,7 +69,7 @@ export interface AdviceInput {
 /** Repères généraux, calculés depuis la situation réelle. Ce ne sont pas des conseils personnalisés. */
 export function advice(i: AdviceInput): Advice[] {
   const out: Advice[] = [];
-  const financial = Object.entries(i.classes).filter(([k]) => k !== "Immobilier").reduce((s, [, v]) => s + Math.max(0, v), 0);
+  const financial = Object.entries(i.classes).filter(([k]) => k !== "Immobilier" && k !== "Autres biens").reduce((s, [, v]) => s + Math.max(0, v), 0);
   const months = i.monthlyExpense > 0 ? i.cash / i.monthlyExpense : null;
   if (months !== null && months < 3) out.push({ id: "cash-low", tone: "warn", title: "Épargne de précaution à renforcer", text: `Vos liquidités couvrent ${months < 1 ? "moins d’un mois" : `${months.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} mois`} de dépenses. Un repère courant est de 3 à 6 mois, soit {montant} au minimum.`, amount: i.monthlyExpense * 3, href: "/objectifs", action: "Créer un objectif" });
   if (months !== null && months > 12 && i.cash > 15_000) out.push({ id: "cash-high", tone: "info", title: "Beaucoup d’argent qui dort", text: `Vos liquidités couvrent ${Math.round(months)} mois de dépenses. Au-delà de 6 mois, l’inflation grignote ce qui n’est pas placé.`, href: "/simulateurs?vue=epargne", action: "Simuler un placement" });

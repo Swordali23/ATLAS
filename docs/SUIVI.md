@@ -13,7 +13,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - « À vérifier » et « Où économiser » sur le Bilan, sans IA (`src/lib/checks.ts`) : paiement en double, montant inhabituel, abonnement qui augmente, catégorie au-dessus de sa moyenne, frais bancaires, abonnements semblables, petits achats. « C'est normal » écarte un point. Rappel sur l'Accueil.
 - Bilan sur une année (avec retour aux années passées) : chaque catégorie mois par mois, avec sa moyenne (`categoryMonths`)
 - Résumé des dépenses à copier dans Claude (avec ou sans les montants)
-- Patrimoine : comptes, immobilier, crédits, rapport PDF
+- Patrimoine : comptes, immobilier, crédits, autres biens (valeur qui évolue seule, part détenue), vues net / brut / financier, périodes jusqu’à dix ans, origine de la variation, rapport PDF
 - Investissements : cours, opérations, dividendes, alertes, analyse, assurance vie, résumé à copier dans Claude (avec ou sans les montants)
 - Opérations : évolution mois par mois d'une catégorie ou d'un commerçant, liste qui se prolonge en défilant (essayée avec 10 000 opérations)
 - Solde prévu à 30 jours par compte courant, d'après les échéances suivies, avec alerte de découvert ; une échéance passée depuis le dernier relevé est comptée

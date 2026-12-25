@@ -60,30 +60,31 @@ export const STRATA = [
   { key: "cash", name: "Liquidités", color: "var(--stratum-1)" },
   { key: "investments", name: "Placements", color: "var(--stratum-2)" },
   { key: "realEstate", name: "Immobilier", color: "var(--stratum-3)" },
+  { key: "others", name: "Autres biens", color: "var(--stratum-4)" },
 ] as const;
 
 /** Avec des crédits, le net passe au milieu des couches : il lui faut sa ligne. */
 export const NET_LINE = "var(--ochre)";
 export const debtLegend = [{ name: "Crédits", color: "var(--stratum-debt)" }, { name: "Net", color: NET_LINE }];
 
-export interface StrataPoint { month: string; cash: number; investments: number; realEstate: number; debts: number; net: number; estimated?: boolean }
+export interface StrataPoint { month: string; cash: number; investments: number; realEstate: number; others: number; debts: number; net: number; estimated?: boolean }
 
 /** Le relief du patrimoine : les couches s'empilent, les dettes creusent sous la surface. */
-export function Relief({ data, height = 260 }: { data: StrataPoint[]; height?: number }) {
+export function Relief({ data, height = 260, name = "Patrimoine net" }: { data: StrataPoint[]; height?: number; name?: string }) {
   const m = useMoney(), axisY = useAxis();
   const rows = data.map((d) => ({ ...d, below: -d.debts }));
   const layers = [...STRATA].reverse().filter((s) => data.some((d) => d[s.key] > 0));
   const debts = data.some((d) => d.debts > 0);
   return (
-    <Frame height={height} label={`Évolution du patrimoine net, de ${m.round(data[0]?.net ?? 0)} à ${m.round(data.at(-1)?.net ?? 0)}`}>
+    <Frame height={height} label={`Évolution : ${name.toLowerCase()}, de ${m.round(data[0]?.net ?? 0)} à ${m.round(data.at(-1)?.net ?? 0)}`}>
       <ComposedChart data={rows} stackOffset="sign" margin={{ top: 12, right: 14, bottom: 0, left: 0 }}>
         <CartesianGrid syncWithTicks vertical={false} stroke="var(--grid)" />
         <XAxis dataKey="month" {...axis} tickFormatter={formatMonthTick} ticks={monthTicks(rows.map((d) => d.month))} interval="equidistantPreserveStart" />
-        <YAxis {...axis} width={62} {...axisY(data.flatMap((d) => [Math.max(0, d.cash) + d.investments + d.realEstate, d.net, -d.debts]))} />
+        <YAxis {...axis} width={62} {...axisY(data.flatMap((d) => [Math.max(0, d.cash) + d.investments + d.realEstate + d.others, d.net, -d.debts]))} />
         <Tooltip cursor={cursorLine} content={({ active, label }: TipProps) => {
           const d = data.find((x) => x.month === label);
           if (!active || !d) return null;
-          return <TipBox title={formatMonth(d.month)} footer={d.estimated ? "Reconstitué à partir de vos opérations" : undefined} rows={[...STRATA.filter((s) => d[s.key] !== 0).map((s) => ({ name: s.name, value: m.round(d[s.key]), color: s.color })), ...(d.debts ? [{ name: "Crédits", value: m.round(-d.debts), color: "var(--stratum-debt)" }] : []), { name: "Patrimoine net", value: m.round(d.net), strong: true, color: debts ? NET_LINE : undefined }]} />;
+          return <TipBox title={formatMonth(d.month)} footer={d.estimated ? "Reconstitué à partir de vos opérations" : undefined} rows={[...STRATA.filter((s) => d[s.key] !== 0).map((s) => ({ name: s.name, value: m.round(d[s.key]), color: s.color })), ...(d.debts ? [{ name: "Crédits", value: m.round(-d.debts), color: "var(--stratum-debt)" }] : []), { name, value: m.round(d.net), strong: true, color: debts ? NET_LINE : undefined }]} />;
         }} />
         {layers.map((s) => <Area key={s.key} dataKey={s.key} name={s.name} stackId="s" type="monotone" stroke="var(--surface)" strokeWidth={2} fill={s.color} fillOpacity={1} isAnimationActive={false} activeDot={false} />)}
         {debts && <Area dataKey="below" name="Crédits" stackId="below" type="monotone" stroke="var(--surface)" strokeWidth={2} fill="var(--stratum-debt)" fillOpacity={1} isAnimationActive={false} activeDot={false} />}

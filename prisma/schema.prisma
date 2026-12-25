@@ -279,8 +279,25 @@ model RealEstate {
   loan           Loan?    @relation(fields: [loanId], references: [id], onDelete: SetNull)
   monthlyRent    Float?
   monthlyCharges Float?
+  share          Float    @default(100) // part détenue, en %
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+}
+
+// Voiture, montre, or, œuvre, parts de société… : tout ce qui n'a pas de cours.
+model Asset {
+  id            String   @id @default(cuid())
+  name          String
+  type          String // voir ASSET_KINDS dans src/lib/assets.ts
+  purchasePrice Float
+  purchaseDate  DateTime
+  currentValue  Float // estimation, au jour `valuedAt`
+  valuedAt      DateTime
+  yearlyChange  Float    @default(0) // évolution prévue depuis l'estimation, en % par an
+  share         Float    @default(100) // part détenue, en %
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 // Photo du patrimoine, une par jour d'utilisation.
@@ -290,6 +307,7 @@ model Snapshot {
   cash        Float
   investments Float
   realEstate  Float
+  others      Float    @default(0)
   debts       Float
   createdAt   DateTime @default(now())
 }
