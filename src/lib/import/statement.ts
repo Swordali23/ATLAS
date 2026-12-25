@@ -154,7 +154,9 @@ function detectDateOrder(cells: Cell[]): DateOrder {
 // ─── Fichier sans en-tête : on regarde le contenu ────────────────────────────
 
 function mapByContent(rows: Cell[][]): Omit<ColumnMapping, "dateOrder" | "invert"> | null {
-  const sample = rows.slice(0, 60);
+  // Une ligne d’opération a une date ; les titres du compte et les totaux ne comptent pas.
+  const dated = rows.filter((r) => r.some((c) => parseDate(c) || parseDate(c, "mdy")));
+  const sample = (dated.length ? dated : rows).slice(0, 60);
   const width = Math.max(0, ...sample.map((r) => r.length));
   const stats = Array.from({ length: width }, (_, i) => {
     const cells = sample.map((r) => r[i]).filter((c) => c !== null && c !== undefined && String(c).trim() !== "");
@@ -170,6 +172,9 @@ function mapByContent(rows: Cell[][]): Omit<ColumnMapping, "dateOrder" | "invert
   const label = stats.filter((s) => s.dates < 0.3 && s.amounts < 0.3 && s.letters >= 3).sort((a, b) => b.letters * b.filled - a.letters * a.filled)[0];
   if (!dates.length || !amounts.length || !label) return null;
   const base = { date: dates[0].i, dateFallback: dates[1]?.i ?? null, label: label.i, details: [], direction: null, fee: null, currency: null, status: null };
+  // Une colonne qui ne dit que « D » ou « C » donne le sens du montant.
+  const side = stats.find((s) => s.filled > 0.8 && s.i !== label.i && sample.every((r) => { const w = normalize(text(r[s.i])) || text(r[s.i]); return !w || DEBIT_WORD.test(w) || CREDIT_WORD.test(w); }));
+  if (side) return { ...base, direction: side.i, amount: amounts[0].i, debit: null, credit: null, balance: amounts[1]?.i ?? null };
   // Deux colonnes jamais remplies ensemble : débit et crédit.
   if (amounts.length >= 2) {
     const [a, b] = amounts;
@@ -177,6 +182,12 @@ function mapByContent(rows: Cell[][]): Omit<ColumnMapping, "dateOrder" | "invert
     if (both === 0 && a.filled < 0.99 && b.filled < 0.99) {
       return { ...base, amount: null, debit: a.i, credit: b.i, balance: amounts[2]?.i ?? null };
     }
+  }
+  // Que des débits, ou que des crédits : l'autre colonne est vide.
+  const [one] = amounts, empty = (i: number) => stats[i]?.filled === 0;
+  if (one.filled > 0.99 && sample.every((r) => (parseAmount(r[one.i]) ?? 0) >= 0)) {
+    if (empty(one.i + 1)) return { ...base, amount: null, debit: one.i, credit: one.i + 1, balance: amounts[1]?.i ?? null };
+    if (empty(one.i - 1)) return { ...base, amount: null, debit: one.i - 1, credit: one.i, balance: amounts[1]?.i ?? null };
   }
   const full = amounts.filter((a) => a.filled > 0.8);
   if (!full.length) return null;
@@ -189,6 +200,9 @@ const text = (c: Cell) => (c === null || c === undefined ? "" : c instanceof Dat
 const FAILED = /^(failed|reverted|declined|cancell?ed|echoue|refuse|annule|rejete|pending|en attente|en cours)/;
 const DEBIT_WORD = /^(d|debit|dbit|out|sortant|sortie|depense|-)$/;
 const CREDIT_WORD = /^(c|credit|crdt|in|entrant|entree|recette|\+)$/;
+
+/** L’argent a bougé même si la banque ne dit pas pourquoi : l’écarter fausserait le solde. */
+const UNNAMED = "Opération sans libellé";
 
 const NOT_FINAL = /\b(beginning|start|starting|previous|initial|precedent|ancien|debut|depart|ouverture|previsionnel|avenir|a venir|opening)\b/;
 
@@ -275,8 +289,7 @@ export function readStatement(table: Cell[][], forced?: ColumnMapping | null, fo
     if (amount === 0) return skip("Montant nul");
 
     const details = mapping.details.map((i) => text(r[i])).filter(Boolean);
-    const label = text(r[mapping.label]) || details[0] || "";
-    if (!label) return skip("Pas de libellé");
+    const label = text(r[mapping.label]) || details[0] || UNNAMED;
     if (/^(ancien |nouveau |total |report )?solde( (au|en|initial|final|precedent|crediteur|debiteur|anterieur|du compte|de debut|de fin)\b| \d|$)/.test(normalize(label))) return skip("Ligne de solde");
 
     rows.push({

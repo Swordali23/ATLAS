@@ -79,7 +79,7 @@ const STOP = new Set([
 /** Nom d'un marchand sur plusieurs mois : « Loyer Novembre 2026 » → « Loyer ». */
 export const withoutMonth = (name: string) => name.replace(/(?<=\S)\s+(?:de\s+|d['’])?(?:janvier|f[ée]vrier|avril|juin|juillet|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre)(?:\s+20\d{2})?(?=\s|$)/gi, "");
 
-const GENERIC = /^(remise |emis |remise de )?(cheques?|chq|virement|vir|virement recu|virement emis|prelevement|prlv|retrait|retrait dab|paiement|carte|depot|versement)$/;
+const GENERIC = /^(remise |emis |remise de )?(cheques?|chq|virement|vir|virement recu|virement emis|prelevement|prlv|retrait|retrait dab|paiement|carte|depot|versement|operation sans)$/;
 /** « Chèque » ou « Virement » tout court : trop vague pour en tirer une règle. */
 export const isGeneric = (key: string) => GENERIC.test(key);
 
