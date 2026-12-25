@@ -33,7 +33,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 
 - Les relevés PDF et les anciens fichiers `.xls` ne sont pas lus : exporter en CSV, `.xlsx` ou OFX.
 - Un fichier OFX ou QIF qui contient plusieurs comptes est refusé : exporter les comptes un par un.
-- Yahoo Finance et CoinGecko sont des sources gratuites sans garantie : hors connexion, Atlas affiche le dernier cours connu.
+- Yahoo Finance et CoinGecko sont des sources gratuites sans garantie : hors connexion, Atlas affiche le dernier cours connu, sans courbe des placements ni prévision de dividendes.
 - Dividendes futurs : estimation d'après les versements de l'an dernier.
 - La zone géographique d'un fonds est déduite de son nom.
 - Fiscalité de l'assurance vie : estimation indicative.

@@ -57,7 +57,7 @@ export function InvestmentsPage() {
               {data.realized !== 0 && <div><dt className="text-sm text-muted">Gains réalisés sur vos ventes</dt><dd className="text-xl font-semibold"><Money value={data.realized} sign tone round /></dd></div>}
               {data.dividends > 0 && <div><dt className="text-sm text-muted">Dividendes reçus</dt><dd className="text-xl font-semibold"><Money value={data.dividends} round /></dd></div>}</dl>
           </Card>
-          {data.refreshing ? null : data.offline ? <Notice tone="warn" icon={CloudOff}>Les cours ne sont pas accessibles pour le moment. Atlas affiche les derniers prix connus.</Notice> : data.missing.length > 0 && <Notice tone="warn" icon={CloudOff}>Pas de cours pour {data.missing.join(", ")}. Vérifiez le symbole, ou fixez le prix vous-même.</Notice>}
+          {data.refreshing ? null : data.offline ? <Notice tone="warn" icon={CloudOff}>Les cours ne sont pas accessibles pour le moment. Atlas affiche les derniers prix connus ; la courbe d’évolution reviendra avec la connexion.</Notice> : data.missing.length > 0 && <Notice tone="warn" icon={CloudOff}>Pas de cours pour {data.missing.join(", ")}. Vérifiez le symbole, ou fixez le prix vous-même.</Notice>}
           {data.missingRates.length > 0 && <Notice tone="warn" icon={CloudOff}>Taux de change indisponible pour {data.missingRates.join(", ")} : ces montants sont comptés un pour un.</Notice>}
           <Segmented<View> label="Vue" value={view} onChange={(v) => replaceUrl(v === "portefeuilles" ? path : `${path}?vue=${v}`)} options={[{ value: "portefeuilles", label: "Portefeuilles" }, { value: "dividendes", label: "Dividendes" }, { value: "analyse", label: "Analyse" }]} />
           {view === "analyse" ? <AnalysisView /> : view === "dividendes" ? <DividendsView /> : <><Evolution />{data.portfolios.map((p) => <PortfolioCard key={p.id} p={p} onOpen={(kind, holding) => setOpen(kind === "portfolio" ? { kind, portfolio: p } : { kind, portfolio: p, holding })} />)}</>}
@@ -79,7 +79,8 @@ function Evolution() {
   if (!net && !error) return <Skeleton className="h-[21rem] rounded-2xl" />;
   const first = net?.history.findIndex((d) => d.investments > 0) ?? -1;
   const data = first < 0 ? [] : net!.history.slice(first);
-  if (data.length < 3) return null;
+  // Sans les cours passés, la courbe serait plate et fausse.
+  if (data.length < 3 || (net?.offline && !net.refreshing)) return null;
   return <Card><CardHeader title="Évolution" hint="Valeur de tous vos placements, versements compris." /><div className="px-3 pt-4 sm:px-5"><NetCurve data={data} field="investments" height={220} /></div><ChartTable className="pt-2" caption="Valeur des placements par mois" head={["Mois", "Valeur"]} rows={[...data].reverse().map((d) => [formatMonth(d.month), m.round(d.investments)])} /></Card>;
 }
 
@@ -132,17 +133,19 @@ function LifeInsurance({ p }: { p: PortfolioDto }) {
   );
 }
 
-interface Dividends { months: { month: string; amount: number }[]; upcoming: { symbol: string; name: string; date: string; perShare: number; currency: string; amount: number }[]; received: { id: string; name: string; date: string; amount: number; portfolio: string }[]; yearly: number; yieldRate: number; unknown: string[] }
+interface Dividends { months: { month: string; amount: number }[]; upcoming: { symbol: string; name: string; date: string; perShare: number; currency: string; amount: number }[]; received: { id: string; name: string; date: string; amount: number; portfolio: string }[]; yearly: number; yieldRate: number; unknown: string[]; known: number }
 function DividendsView() {
   const { data: d, error, mutate } = useApi<Dividends>("/api/dividends");
   const m = useMoney();
   const [all, setAll] = React.useState(false);
   if (error && !d) return <Card><ErrorState error={error} retry={() => mutate()} /></Card>;
   if (!d) return <Skeleton className="h-80 rounded-2xl" />;
-  if (!d.yearly && !d.received.length) return <Card><Empty icon={HandCoins} title="Aucun dividende en vue">Vos titres n’en ont pas versé sur les douze derniers mois. Les fonds dits « capitalisants » les réinvestissent directement.</Empty></Card>;
+  // Sans connexion, on ne sait pas : ne pas annoncer zéro.
+  const blind = !d.known && d.unknown.length > 0;
+  if (!blind && !d.yearly && !d.received.length) return <Card><Empty icon={HandCoins} title="Aucun dividende en vue">Vos titres n’en ont pas versé sur les douze derniers mois. Les fonds dits « capitalisants » les réinvestissent directement.</Empty></Card>;
   return (
     <>
-      <Card className="pb-4"><div className="flex flex-wrap items-end gap-x-10 gap-y-3 px-5 pt-5"><div><p className="text-muted">Attendus sur douze mois</p><p className="display text-4xl font-semibold">{m.round(d.yearly)}</p></div><p className="pb-1 text-muted">soit {formatPercent(d.yieldRate)} de vos titres cotés, {m.round(d.yearly / 12)} par mois en moyenne</p></div><div className="px-3 pt-4 sm:px-5"><MonthBars data={d.months} name="Dividendes attendus" /></div><p className="px-5 pt-2 text-sm text-muted">Estimation : les versements de l’an dernier, avec vos quantités d’aujourd’hui, avant impôt.</p></Card>
+      {blind ? <Card><Empty icon={CloudOff} title="Prévision indisponible" action={<Button variant="secondary" onClick={() => void mutate()}><RefreshCw />Réessayer</Button>}>Les dividendes à venir se calculent d’après les versements de l’an dernier, qu’Atlas n’a pas pu consulter. Vérifiez votre connexion.</Empty></Card> : <Card className="pb-4"><div className="flex flex-wrap items-end gap-x-10 gap-y-3 px-5 pt-5"><div><p className="text-muted">Attendus sur douze mois</p><p className="display text-4xl font-semibold">{m.round(d.yearly)}</p></div><p className="pb-1 text-muted">soit {formatPercent(d.yieldRate)} de vos titres cotés, {m.round(d.yearly / 12)} par mois en moyenne</p></div><div className="px-3 pt-4 sm:px-5"><MonthBars data={d.months} name="Dividendes attendus" /></div><p className="px-5 pt-2 text-sm text-muted">Estimation : les versements de l’an dernier, avec vos quantités d’aujourd’hui, avant impôt.{d.unknown.length > 0 && ` Sans ${d.unknown.join(", ")}, introuvable pour le moment.`}</p></Card>}
       <div className="grid items-start gap-5 lg:grid-cols-2">
         {d.upcoming.length > 0 && <Card className="pb-3"><CardHeader title="Prochains versements" /><ul className="px-5 pt-2">{d.upcoming.slice(0, all ? undefined : 12).map((u) => <li key={`${u.symbol}${u.date}`} className="flex items-baseline gap-3 py-1.5"><span className="num w-28 shrink-0 whitespace-nowrap text-sm text-muted">vers le {formatDayShort(u.date)}</span><span className="min-w-0 flex-1 truncate">{u.name}</span><Money value={u.amount} className="font-semibold" /></li>)}</ul>{!all && d.upcoming.length > 12 && <Button variant="link" size="inline" className="mx-5 mt-2 text-sm" onClick={() => setAll(true)}>Voir les {d.upcoming.length - 12} suivants</Button>}</Card>}
         <Card className="pb-3"><CardHeader title="Reçus" hint="Ceux que vous enregistrez dans vos portefeuilles." />{d.received.length ? <ul className="px-5 pt-2">{d.received.slice(0, 20).map((r) => <li key={r.id} className="flex items-baseline gap-3 py-1.5"><span className="num w-20 shrink-0 text-sm text-muted">{formatDayShort(r.date)}</span><span className="min-w-0 flex-1 truncate">{r.name}</span><Money value={r.amount} className="font-semibold" /></li>)}</ul> : <p className="px-5 py-3 text-muted">Aucun pour l’instant.</p>}</Card>
