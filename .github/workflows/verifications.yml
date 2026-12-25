@@ -3,6 +3,10 @@ name: Vérifications
 on: pull_request
 permissions:
   contents: read
+# Un nouvel envoi remplace les contrôles de l'ancien, au lieu d'attendre un Mac pour rien.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   code:
     runs-on: ubuntu-latest
