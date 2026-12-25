@@ -20,7 +20,10 @@ export function Dialog({ open, onOpenChange, title, description, children, class
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-50 animate-fade bg-overlay backdrop-blur-[2px]" />
-        <Content onInteractOutside={(e) => { if (keepOpen) e.preventDefault(); }} onEscapeKeyDown={(e) => { if (keepOpen) { e.preventDefault(); onEscape?.(); } }} {...(!description && { "aria-describedby": undefined })} className={cn(
+        <Content
+          // Sans champ à remplir d’emblée, la fenêtre prend la main : pas la croix de fermeture.
+          onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}
+          onInteractOutside={(e) => { if (keepOpen) e.preventDefault(); }} onEscapeKeyDown={(e) => { if (keepOpen) { e.preventDefault(); onEscape?.(); } }} {...(!description && { "aria-describedby": undefined })} className={cn(
           "fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] animate-sheet flex-col rounded-t-2xl bg-surface shadow-pop outline-none",
           "sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[88dvh] sm:w-[calc(100%-2rem)] sm:max-w-lg sm:animate-in sm:rounded-2xl", className)}>
           <div className="flex items-start justify-between gap-4 px-5 pb-1 pt-5 sm:px-6">
