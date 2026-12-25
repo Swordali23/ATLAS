@@ -15,7 +15,7 @@ import { useConfirm } from "@/components/ui/dialog";
 import { AmountInput, Field, fromNumber, Input, Select, toNumber } from "@/components/ui/fields";
 import { api, errorMessage, refresh, save, useApi } from "@/lib/client";
 import { formatDay, formatDayShort, formatPeriod } from "@/lib/dates";
-import { closingBalance, merchantKey, readStatement, type Cell, type ColumnMapping, type PdfStatement, type Statement, type StatementRow } from "@/lib/import";
+import { accountFor, closingBalance, merchantKey, readStatement, savingsName, type Cell, type ColumnMapping, type PdfStatement, type Statement, type StatementRow } from "@/lib/import";
 import { round2, sum } from "@/lib/money";
 import { plural } from "@/lib/text";
 import type { AccountDto } from "@/lib/server/wealth";
@@ -61,6 +61,13 @@ export function ImportPage() {
 
   const run = async (fn: () => Promise<void>) => { setBusy(true); setError(null); try { await fn(); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); } };
 
+  /** Compte qui va avec la partie choisie d'un PDF : celui du même nom, ou un nouveau. */
+  const target = async (l: Loaded) => {
+    const found = accountFor(l.pdf!.find((x) => x.table === l.table)?.name ?? "", accounts ?? (await api<AccountDto[]>("GET", "/api/accounts")));
+    setAccount(found.id ?? NEW); setNewName(found.name);
+    return found.id ?? NEW;
+  };
+
   const open = (list: FileList | File[]) => run(async () => {
     const loaded: Loaded[] = [];
     for (const file of [...list]) {
@@ -76,14 +83,15 @@ export function ImportPage() {
     const broken = loaded.findIndex((l) => !l.statement.rows.length);
     setMapping(broken >= 0 ? broken : null);
     // Fichier déposé avant l'arrivée de la liste des comptes : on la demande.
-    if (broken < 0) await prepare(loaded, account || usual(await api<AccountDto[]>("GET", "/api/accounts"))); else setRows(null);
+    const several = loaded.length === 1 && (loaded[0].pdf?.length ?? 0) > 1;
+    if (broken < 0) await prepare(loaded, several ? await target(loaded[0]) : account || usual(await api<AccountDto[]>("GET", "/api/accounts"))); else setRows(null);
   });
 
   /** Un PDF de plusieurs comptes : on importe celui que l'on choisit. */
   const changeSection = (file: number, section: number) => run(async () => {
     const next = files.map((l, i) => { if (i !== file) return l; const table = l.pdf![section].table; return { ...l, table, statement: readStatement(table) }; });
     setFiles(next);
-    await prepare(next, account);
+    await prepare(next, await target(next[file]));
   });
 
   const changeAccount = (id: string) => { setAccount(id); if (files.length) void run(() => prepare(files, id, rows ?? [])); };
@@ -107,13 +115,14 @@ export function ImportPage() {
     <Page title="Vérifier l’import" intro={files.map((f) => f.name).join(", ")} actions={<Button variant="secondary" onClick={reset}><ArrowLeft />Autre fichier</Button>}>
       {error && <Notice tone="bad" icon={CircleAlert}><span role="alert">{error}</span></Notice>}
       {mapping !== null && files.length > 1 && <Field label="Fichier à corriger" className="max-w-sm"><Select value={String(mapping)} onChange={(v) => setMapping(Number(v))} options={files.map((l, i) => ({ value: String(i), label: l.name, hint: plural(l.statement.rows.length, "opération lue", "opérations lues") }))} /></Field>}
+      {mapping === null && rows && files.map((f, i) => (f.pdf && f.pdf.length > 1 ? <Card key={`compte-${i}`} className="p-5"><Field label="Ce relevé réunit plusieurs comptes. Lequel importer ?" hint="Importez ensuite le même fichier pour les autres."><Select value={String(f.pdf.findIndex((x) => x.table === f.table))} onChange={(v) => void changeSection(i, Number(v))} options={f.pdf.map((x, k) => ({ value: String(k), label: x.name || `Compte ${k + 1}`, hint: plural(x.count, "opération") }))} /></Field></Card> : null))}
       {mapping !== null ? <MappingEditor key={mapping} file={files[mapping].name} table={files[mapping].table} statement={files[mapping].statement} busy={busy} onApply={applyMapping} onCancel={files[mapping].statement.rows.length ? () => setMapping(null) : undefined} />
         : !rows ? <Skeleton className="h-96 rounded-2xl" />
-        : <Review {...{ rows, files, accounts: accounts ?? [], account, newName, setNewName, busy }} setRows={(fn) => setRows((r) => (r ? fn(r) : r))} onAccount={changeAccount} onSection={changeSection} onColumns={() => setMapping(0)}
+        : <Review key={files.map((f) => f.pdf?.findIndex((x) => x.table === f.table) ?? 0).join()} {...{ rows, files, accounts: accounts ?? [], account, newName, setNewName, busy }} setRows={(fn) => setRows((r) => (r ? fn(r) : r))} onAccount={changeAccount} onColumns={() => setMapping(0)}
             onImport={(balance) => run(async () => {
               const chosen = rows.filter((r) => r.include);
               let accountId = account;
-              if (account === NEW) { if (!newName.trim()) throw new Error("Donnez un nom au compte."); accountId = (await api<{ id: string }>("POST", "/api/accounts", { name: newName.trim(), type: "checking" })).id; setAccount(accountId); }
+              if (account === NEW) { if (!newName.trim()) throw new Error("Donnez un nom au compte."); accountId = (await api<{ id: string }>("POST", "/api/accounts", { name: newName.trim(), type: savingsName(newName) ? "savings" : "checking" })).id; setAccount(accountId); }
               const r = await api<{ imported: number; from: string; to: string }>("POST", "/api/import", { accountId, fileName: files.map((f) => f.name).join(", ").slice(0, 300), balance, rows: chosen.map((c) => ({ date: c.date, description: c.description.trim() || c.label.slice(0, 200), rawLabel: c.label.slice(0, 1000), category: c.category, amount: c.amount, refund: !!c.refund })) });
               await refresh();
               toast.success(`${plural(r.imported, "opération importée", "opérations importées")}`);
@@ -157,9 +166,9 @@ function History() {
 type View = "all" | "unsorted" | "skipped";
 type BalanceMode = "add" | "keep" | "set";
 
-function Review({ rows, setRows, files, accounts, account, newName, setNewName, busy, onAccount, onSection, onColumns, onImport }: {
+function Review({ rows, setRows, files, accounts, account, newName, setNewName, busy, onAccount, onColumns, onImport }: {
   rows: Row[]; setRows: (fn: (r: Row[]) => Row[]) => void; files: Loaded[]; accounts: AccountDto[]; account: string; newName: string; setNewName: (v: string) => void; busy: boolean;
-  onAccount: (id: string) => void; onSection: (file: number, section: number) => void; onColumns: () => void; onImport: (balance: { mode: "add" | "keep" } | { mode: "set"; value: number }) => void;
+  onAccount: (id: string) => void; onColumns: () => void; onImport: (balance: { mode: "add" | "keep" } | { mode: "set"; value: number }) => void;
 }) {
   const { find } = useCategories();
   const m = useMoney();
@@ -206,7 +215,6 @@ function Review({ rows, setRows, files, accounts, account, newName, setNewName, 
 
   return (
     <>
-      {files.map((f, i) => (f.pdf && f.pdf.length > 1 ? <Card key={`compte-${i}`} className="p-5"><Field label="Ce relevé réunit plusieurs comptes. Lequel importer ?" hint="Importez ensuite le même fichier pour les autres."><Select value={String(f.pdf.findIndex((x) => x.table === f.table))} onChange={(v) => onSection(i, Number(v))} options={f.pdf.map((x, k) => ({ value: String(k), label: x.name || `Compte ${k + 1}`, hint: plural(x.count, "opération") }))} /></Field></Card> : null))}
       {files.map((f, i) => { const check = f.pdf?.find((x) => x.table === f.table)?.check; if (!check) return null; const { gap, opening, closing } = check, name = files.length > 1 ? `${f.name} : ` : ""; return gap === 0
         ? <Notice key={i} tone="good" icon={CircleCheck}>{name}PDF vérifié. Le solde de départ, {m.full(opening!, currency)}, plus les opérations lues donne bien le solde d’arrivée, {m.full(closing!, currency)}.</Notice>
         : <Notice key={i} tone="warn" icon={CircleAlert}>{name}{gap === null ? "Ce PDF n’indique pas ses soldes de départ et d’arrivée : Atlas ne peut pas vérifier que tout a été lu. Comparez le nombre d’opérations et les totaux avec votre relevé." : `Il y a un écart de ${m.full(Math.abs(gap), currency)} entre les opérations lues et les soldes du relevé : une ligne manque ou a été mal lue. Vérifiez la liste, ou préférez l’export CSV de votre banque.`}</Notice>; })}

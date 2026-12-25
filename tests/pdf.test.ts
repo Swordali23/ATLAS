@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readPdf, readStatement, type PdfItem } from "@/lib/import";
+import { accountFor, readPdf, readStatement, type PdfItem } from "@/lib/import";
 import { pdfAmount } from "@/lib/import/pdf";
 
 /** Une page : chaque ligne est une liste de textes, « >x » pour un bord droit, « x » pour un bord gauche. */
@@ -40,6 +40,14 @@ describe("relevé PDF", () => {
     const old = (v: string): [string, string][] => [["140", "SOLDE PRECEDENT AU 31/10/2026"], [">545", v]], end = (v: string): [string, string][] => [["140", "SOLDE CREDITEUR AU 30/11/2026"], [">545", v]], card = (d: string, v: string): [string, string][] => [["40", d], ["140", "CARTE"], [">450", v]];
     const r = readPdf([page([["40", "Compte de chèques n° 123"]], HEAD, old("100,00"), card("03/11", "10,00"), end("90,00")), page(HEAD, end("90,00"), card("04/11", "5,00"), end("85,00"), [["40", "Livret A n° 456"]], HEAD, old("500,00"), card("05/11", "50,00"), end("450,00"))]);
     expect(r.map((x) => [x.name, x.count, x.check])).toEqual([["Compte de chèques n° 123", 2, { opening: 100, closing: 85, gap: 0 }], ["Livret A n° 456", 1, { opening: 500, closing: 450, gap: 0 }]]);
+  });
+  it("range chaque partie sur le bon compte, jamais un livret sur un compte courant", () => {
+    const cc = { id: "cc", name: "Compte courant", type: "checking" }, joint = { id: "j", name: "Compte joint", type: "checking" }, a = { id: "a", name: "Mon livret A", type: "savings" };
+    expect(accountFor("Livret A n° 000 456", [cc, a])).toEqual({ id: "a", name: "Livret A" });
+    expect(accountFor("LIVRET DÉVELOPPEMENT DURABLE", [cc, a])).toEqual({ id: null, name: "LDDS" });
+    expect(accountFor("Compte joint n° 12", [cc, joint])).toEqual({ id: "j", name: "Compte courant" });
+    expect(accountFor("Compte de chèques n° 000 123", [cc, a]).id).toBe("cc");
+    expect(accountFor("", []).id).toBeNull();
   });
   it("montants et document sans opération", () => {
     expect(["1 234,56-", "−12,00 €", "1.234,56", "7,00 *"].map(pdfAmount)).toEqual([-1234.56, -12, 1234.56, 7]);
