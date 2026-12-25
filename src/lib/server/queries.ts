@@ -5,7 +5,8 @@ import { FALLBACK_CATEGORY, SAVINGS_CATEGORY } from "@/lib/categories";
 import { checkExpenses, historyStart } from "@/lib/checks";
 import { addMonths, monthEnd, monthOf, monthRange, monthStart, today, toDate, toDay, type Day, type Month } from "@/lib/dates";
 import { round2, sum } from "@/lib/money";
-import { dueDates, type Frequency } from "@/lib/recurring";
+import { merchantKey } from "@/lib/import/labels";
+import { pendingDates, type Frequency } from "@/lib/recurring";
 import { asSaving, asSpending, biggestExpenses, byCategory, categoryKind, categoryMonths, coveredMonths, cumulative, isCovered, monthlySeries, previousPeriod, samePoint, topMerchants, totals, type ReportTx, type SavingsRule } from "@/lib/report";
 import { getRates } from "@/lib/server/market";
 import { prisma } from "@/lib/prisma";
@@ -74,10 +75,11 @@ export async function loadTx(from: Day, to: Day, accountId?: string): Promise<Re
 export async function getBudget(month: Month) {
   const now = today();
   const from = monthStart(addMonths(month, -12));
-  const [categories, txs, isNeutral, recurring, euros] = await Promise.all([
+  const [categories, txs, isNeutral, recurring, euros, lastDates] = await Promise.all([
     prisma.category.findMany({ where: { kind: "expense" }, include: { budgets: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     loadTx(from, monthEnd(month)), neutralLookup(),
     prisma.recurringTransaction.findMany({ where: { isActive: true, type: "expense" }, include: { account: { select: { currency: true } } } }), euroConverter(),
+    prisma.transaction.groupBy({ by: ["accountId"], _max: { date: true } }),
   ]);
   const spent = new Map<string, Record<Month, number>>();
   for (const t of txs) {
@@ -91,6 +93,15 @@ export async function getBudget(month: Month) {
   const firstMonth = txs.length ? monthOf(txs[0].date) : month;
   const past = monthRange(firstMonth > addMonths(month, -6) ? firstMonth : addMonths(month, -6), addMonths(month, -1)).filter((m) => covered.has(m));
 
+  // Ce qui reste à payer dans le mois : les échéances à venir, et celles tombées depuis le dernier relevé.
+  const known = new Map(lastDates.map((l) => [l.accountId, l._max.date ? toDay(l._max.date) : now])), seen = new Map<string, Day>();
+  for (const t of txs) if (t.type === "expense" && t.amount > 0) seen.set(`${t.accountId}|${merchantKey(t.description)}`, t.date);
+  const planned = month < monthOf(now) ? [] : recurring.map((r) => {
+    const last = known.get(r.accountId) ?? now;
+    const dates = pendingDates({ frequency: r.frequency as Frequency, startDate: toDay(r.startDate), nextDue: toDay(r.nextDue), autoApply: r.autoApply, lastSeen: seen.get(`${r.accountId}|${merchantKey(r.description)}`) }, now, monthEnd(month), last < now ? last : now);
+    return { category: r.category, amount: dates.filter((d) => monthOf(d) === month).length * euros(r.amount, r.account.currency) };
+  });
+
   const items = categories.map((c) => {
     const history = spent.get(c.name) ?? {};
     const lines = c.budgets.map((b) => ({ month: b.month, amount: b.amount }));
@@ -99,11 +110,7 @@ export async function getBudget(month: Month) {
     const used = history[month] ?? 0;
     const available = round2(budget + carry);
     const values = past.map((m) => history[m] ?? 0);
-    // Déjà prévu d'ici la fin du mois (abonnements, loyer…).
-    const upcoming = sum(recurring.filter((r) => r.category === c.name).map((r) => {
-      const dates = dueDates(toDay(r.nextDue), r.frequency as Frequency, monthEnd(month), Number(toDay(r.startDate).slice(8))).filter((d) => d > now && monthOf(d) === month);
-      return dates.length * euros(r.amount, r.account.currency);
-    }));
+    const upcoming = sum(planned.filter((r) => r.category === c.name).map((r) => r.amount));
     return {
       id: c.id, name: c.name, slug: c.slug, icon: c.icon, color: c.color, isNeutral: c.isNeutral, rollover: c.rollover, isArchived: c.isArchived,
       budget, next: nextChange(lines, month), carry, available, spent: used, left: round2(available - used), upcoming, state: budget > 0 || carry !== 0 ? budgetState(used, available) : "none" as const,

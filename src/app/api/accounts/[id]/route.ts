@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { round2 } from "@/lib/money";
 import { TRANSFER_CATEGORY } from "@/lib/categories";
+import { shareBalances } from "@/lib/goals";
 import { f, route } from "@/lib/server/api";
+import { euroConverter } from "@/lib/server/queries";
 import type { Tx } from "@/lib/server/ledger";
 import { prisma } from "@/lib/prisma";
 
@@ -22,7 +24,7 @@ async function internal(tx: Tx, kind: "expense" | "income") {
 
 /** Les virements avec ce compte restent sur l'autre compte, comme de simples entrées ou sorties neutres. */
 export const DELETE = route(async ({ params }) => {
-  const id = params.id;
+  const id = params.id, euros = await euroConverter();
   await prisma.$transaction(async (tx) => {
     if (await tx.transaction.count({ where: { toAccountId: id } })) await tx.transaction.updateMany({ where: { toAccountId: id }, data: { type: "expense", category: await internal(tx, "expense"), toAccountId: null } });
     const sent = await tx.transaction.findMany({ where: { accountId: id, type: "transfer", toAccountId: { not: null } }, distinct: ["toAccountId"], select: { toAccountId: true } });
@@ -30,6 +32,10 @@ export const DELETE = route(async ({ params }) => {
       if (!(await tx.account.findUnique({ where: { id: toAccountId! } }))) continue;
       await tx.transaction.updateMany({ where: { accountId: id, toAccountId }, data: { type: "income", category: await internal(tx, "income"), accountId: toAccountId!, toAccountId: null, importBatchId: null } });
     }
+    // Un objectif qui suivait ce compte garde ce qu'il avait réuni.
+    const goals = await tx.savingsGoal.findMany({ where: { accountId: id }, include: { account: { select: { balance: true, currency: true } } }, orderBy: { createdAt: "asc" } });
+    const shares = shareBalances(goals.map((g) => ({ ...g, balance: euros(g.account!.balance, g.account!.currency) })));
+    for (const g of goals) await tx.savingsGoal.update({ where: { id: g.id }, data: { currentAmount: shares.get(g.id)!.current } });
     await tx.account.delete({ where: { id } });
   });
 });

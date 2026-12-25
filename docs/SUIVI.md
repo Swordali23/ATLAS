@@ -19,7 +19,10 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 - Solde prévu à 30 jours par compte courant, d'après les échéances suivies, avec alerte de découvert ; une échéance passée depuis le dernier relevé est comptée
 - Suppression d'opérations annulable pendant dix secondes
 - Courbe du patrimoine net sur l'Accueil, courbe de la valeur des placements
-- Objectifs, simulateurs (immobilier, épargne, retraite), recherche `Ctrl K`
+- Objectifs (`src/lib/goals.ts`) : ajout d'argent en un geste, effort mensuel de tous les objectifs datés, partage du solde quand plusieurs suivent le même livret, progression gardée si le compte est supprimé
+- Rappel du relevé du mois passé sur l'Accueil, compte par compte, dès le 3 du mois (`src/lib/import/due.ts`)
+- Simulateurs (immobilier, épargne, retraite), recherche `Ctrl K`
+- Accessibilité contrôlée sur chaque écran (axe, WCAG 2.1 AA), tout s'atteint au clavier avec un repère visible
 - Sauvegarde, restauration (ancienne version comprise), retour à une copie automatique, reprise de la base d'un autre dossier Atlas, export CSV
 - Téléphone (mise en page), thème sombre, montants masqués
 - Premier affichage sans attendre les cours : derniers cours connus d'abord, mise à jour ensuite (0,6 s, même sur un réseau qui ne répond pas)
@@ -31,7 +34,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 
 - Les relevés PDF et les anciens fichiers `.xls` ne sont pas lus : exporter en CSV, `.xlsx` ou OFX.
 - Un fichier OFX ou QIF qui contient plusieurs comptes est refusé : exporter les comptes un par un.
-- Yahoo Finance et CoinGecko sont des sources gratuites sans garantie : hors connexion, Atlas affiche le dernier cours connu.
+- Yahoo Finance et CoinGecko sont des sources gratuites sans garantie : hors connexion, Atlas affiche le dernier cours connu, sans courbe des placements ni prévision de dividendes.
 - Dividendes futurs : estimation d'après les versements de l'an dernier.
 - La zone géographique d'un fonds est déduite de son nom.
 - Fiscalité de l'assurance vie : estimation indicative.
@@ -41,6 +44,7 @@ Mis à jour à chaque étape. Le détail des changements est dans l'historique G
 ## Choix faits
 
 - Un budget changé « chaque mois » garde les mois réglés autrement, et l'écran le dit.
+- « Encore prévus » garde une échéance passée tant que le relevé qui la montre n'est pas importé (`pendingDates`, commun au budget et au solde prévu).
 - Une échéance remise en marche reprend à sa prochaine date : les mois de pause ne sont pas enregistrés.
 - Le bilan ne se compare à la période d'avant que si les relevés la couvrent en entier.
 - Une assurance vie sans valeur saisie vaut la somme de ses lignes et de ses espèces, ou à défaut le total versé.

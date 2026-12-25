@@ -118,21 +118,30 @@ export interface Forecast { end: number; low: number; lowDate: Day; count: numbe
 const slack = (f: Frequency) => (f === "daily" ? 0 : f === "weekly" ? 2 : f === "biweekly" ? 4 : 7);
 
 /**
+ * Échéances qui restent à payer jusqu'à `until`. `since` : dernière opération connue du compte.
+ * Un rappel tombé depuis n'est encore dans aucun relevé : il reste à payer.
+ */
+export function pendingDates(i: Omit<Planned, "type" | "amount" | "isActive">, today: Day, until: Day, since: Day): Day[] {
+  const anchor = Number(i.startDate.slice(8));
+  const dates = dueDates(i.nextDue, i.frequency, until, anchor);
+  if (!i.autoApply) for (let d = previousDue(i.nextDue, i.frequency, anchor); d > since && d >= i.startDate; d = previousDue(d, i.frequency, anchor)) dates.push(d);
+  return dates.filter((d) => {
+    if (d <= today && (i.autoApply || d <= since)) return false;
+    // Déjà payé, parfois quelques jours avant la date.
+    return i.autoApply || !i.lastSeen || d > addDays(i.lastSeen, slack(i.frequency));
+  });
+}
+
+/**
  * Solde attendu d'un compte jusqu'à `until`, d'après ses seules échéances. Les mouvements d'un même jour se compensent.
- * `since` : dernière opération connue. Un rappel tombé depuis n'est pas encore dans le solde, il est compté aujourd'hui.
+ * Un rappel tombé depuis la dernière opération connue n'est pas encore dans le solde, il est compté aujourd'hui.
  */
 export function forecast(balance: number, items: Planned[], today: Day, until: Day, since: Day = today): Forecast {
   const days = new Map<Day, number>();
   let count = 0, overdue = 0;
   for (const i of items) {
     if (!i.isActive) continue;
-    const anchor = Number(i.startDate.slice(8));
-    const dates = dueDates(i.nextDue, i.frequency, until, anchor);
-    if (!i.autoApply) for (let d = previousDue(i.nextDue, i.frequency, anchor); d > since && d >= i.startDate; d = previousDue(d, i.frequency, anchor)) dates.push(d);
-    for (const d of dates) {
-      if (d <= today && (i.autoApply || d <= since)) continue;
-      // Déjà payé, parfois quelques jours avant la date.
-      if (!i.autoApply && i.lastSeen && d <= addDays(i.lastSeen, slack(i.frequency))) continue;
+    for (const d of pendingDates(i, today, until, since)) {
       const day = d > today ? d : today;
       days.set(day, (days.get(day) ?? 0) + (i.type === "income" ? i.amount : -i.amount));
       count++;

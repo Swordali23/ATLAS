@@ -21,5 +21,5 @@ export const GET = route(async () => {
   const months = monthRange(month, last).map((m) => ({ month: m, amount: sum(upcoming.filter((u) => monthOf(u.date) === m).map((u) => u.amount)) }));
   const yearly = sum(upcoming.map((u) => u.amount));
   const base = sum(holdings.map((h) => h.value));
-  return { months, upcoming, received, yearly, yieldRate: base > 0 ? yearly / base : 0, unknown: data.filter((x) => !x.d).map((x) => x.h.name) };
+  return { months, upcoming, received, yearly, yieldRate: base > 0 ? yearly / base : 0, unknown: data.filter((x) => !x.d).map((x) => x.h.name), known: data.filter((x) => x.d).length };
 });
