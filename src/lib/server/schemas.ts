@@ -8,7 +8,7 @@ export const ASSET_TYPES = ["stock", "etf", "crypto", "bond", "other"] as const;
 
 export const portfolioSchema = z.object({
   name: f.text.max(60), type: z.enum(PORTFOLIO_TYPES), description: f.longText.nullish(), currency: f.currency.default("EUR"), color: f.color.default("green"),
-  cash: f.zeroPlus.default(0), openedAt: f.day.nullish(),
+  cash: f.zeroPlus.default(0), openedAt: f.day.nullish(), feeRate: z.number().min(0).max(10).nullish(),
   assuranceVie: z.object({
     assureur: f.text.max(60), dateOuverture: f.day, versementsTotal: f.zeroPlus.default(0), valeurRachat: f.zeroPlus.default(0),
     tauxRendement: z.number().min(-100).max(100).nullish(), typeFond: z.enum(["euros", "UC", "mixte"]).default("mixte"), fraisGestion: z.number().min(0).max(10).default(0.8),
@@ -17,7 +17,7 @@ export const portfolioSchema = z.object({
 
 export const holdingSchema = z.object({
   portfolioId: f.id, symbol: f.text.max(30).transform((s) => s.toUpperCase()), name: f.text.max(120), quantity: f.positive, averagePrice: f.zeroPlus,
-  currency: f.currency.default("EUR"), assetType: z.enum(ASSET_TYPES), manualPrice: f.zeroPlus.nullish(),
+  currency: f.currency.default("EUR"), assetType: z.enum(ASSET_TYPES), manualPrice: f.zeroPlus.nullish(), feeRate: z.number().min(0).max(10).nullish(),
 });
 
 export const loanSchema = z.object({

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatDay, formatDayShort, formatMonth, formatMonthShort, formatMonthTick, monthTicks } from "@/lib/dates";
+import { formatPercent } from "@/lib/money";
 import { useMoney } from "@/components/privacy";
 import { cn } from "@/lib/utils";
 
@@ -212,6 +213,24 @@ export function MonthBars({ data, height = 180, color = "var(--stratum-2)", name
         <Bar dataKey="amount" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} onClick={onSelect && ((_, i) => onSelect(data[i].month))}>{data.map((d) => <Cell key={d.month} fill={color} fillOpacity={!current || d.month === current ? 1 : 0.4} />)}</Bar>
         {average ? <ReferenceLine y={average} stroke="var(--muted)" strokeWidth={1.5} strokeDasharray="6 4" /> : null}
       </BarChart>
+    </Frame>
+  );
+}
+
+/** Deux performances cumulées, parties de zéro le même mois. Des pourcentages : rien à masquer. */
+export function CompareChart({ data, names, height = 220 }: { data: { month: string; own: number; index: number }[]; names: [string, string]; height?: number }) {
+  const percent = (n: number) => formatPercent(n, { sign: true, digits: 0 }), { ticks, domain } = scale(data.flatMap((d) => [d.own * 100, d.index * 100]));
+  return (
+    <Frame height={height} label={`${names[0]} : ${percent(data.at(-1)?.own ?? 0)}, ${names[1]} : ${percent(data.at(-1)?.index ?? 0)}`}>
+      <LineChart data={data} margin={{ top: 12, right: 14, bottom: 0, left: 0 }}>
+        <CartesianGrid syncWithTicks vertical={false} stroke="var(--grid)" />
+        <XAxis dataKey="month" {...axis} tickFormatter={formatMonthTick} ticks={monthTicks(data.map((d) => d.month))} interval="equidistantPreserveStart" />
+        <YAxis {...axis} width={62} ticks={ticks.map((x) => x / 100)} domain={domain.map((x) => x / 100)} tickFormatter={percent} />
+        <Tooltip cursor={cursorLine} content={({ active, label }: TipProps) => { const d = data.find((x) => x.month === label); return active && d ? <TipBox title={formatMonth(d.month)} rows={[{ name: names[0], value: formatPercent(d.own, { sign: true }), color: "var(--primary)" }, { name: names[1], value: formatPercent(d.index, { sign: true }), color: "var(--ochre)" }]} /> : null; }} />
+        <ReferenceLine y={0} stroke="var(--line-strong)" />
+        <Line dataKey="index" stroke="var(--ochre)" strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2 }} isAnimationActive={false} />
+        <Line dataKey="own" stroke="var(--primary)" strokeWidth={2.5} dot={false} activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2 }} isAnimationActive={false} />
+      </LineChart>
     </Frame>
   );
 }

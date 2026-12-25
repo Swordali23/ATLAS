@@ -3,6 +3,7 @@ import { addDays, addMonths, addMonthsToDay, monthEnd, monthOf, monthRange, toda
 import { ownedPart, valueOn } from "@/lib/assets";
 import { loanStatus, releasedOn } from "@/lib/loans";
 import { round2, sum } from "@/lib/money";
+import { carryForward } from "@/lib/performance";
 import { getHistory, getQuotes, getRates, refreshing, soon } from "@/lib/server/market";
 import { prisma } from "@/lib/prisma";
 
@@ -39,7 +40,7 @@ export async function getInvestments(until = soon()) {
       const value = round2(h.quantity * price * rate(currency));
       const cost = round2(h.quantity * h.averagePrice * rate(h.currency));
       return {
-        id: h.id, portfolioId: p.id, symbol: h.symbol, name: h.name, quantity: h.quantity, averagePrice: h.averagePrice, currency: h.currency, assetType: h.assetType, manualPrice: h.manualPrice,
+        id: h.id, portfolioId: p.id, symbol: h.symbol, name: h.name, quantity: h.quantity, averagePrice: h.averagePrice, currency: h.currency, assetType: h.assetType, manualPrice: h.manualPrice, feeRate: h.feeRate,
         price, priceCurrency: currency, source, lastPriceAt: h.lastPriceAt, changePercent: q?.changePercent ?? null, high52w: q?.high52w ?? null, low52w: q?.low52w ?? null,
         value, cost, gain: round2(value - cost), gainPercent: cost > 0 ? value / cost - 1 : 0,
         dayGain: q?.changePercent != null ? round2(value - value / (1 + q.changePercent)) : 0,
@@ -57,7 +58,7 @@ export async function getInvestments(until = soon()) {
     const cost = round2(av && (useAv || av.versementsTotal > 0) ? av.versementsTotal : holdingsCost + cash);
     const operations = p.transactions.map((t) => ({ id: t.id, symbol: t.symbol, name: t.name, type: t.type as "buy" | "sell" | "dividend" | "coupon", quantity: t.quantity, price: t.price, fees: t.fees, currency: t.currency, realized: t.realized, date: toDay(t.date), notes: t.notes, total: round2(t.quantity * t.price * rate(t.currency)), costs: round2(t.fees * rate(t.currency)) }));
     return {
-      id: p.id, name: p.name, type: p.type, description: p.description, currency: p.currency, color: p.color, cash: p.cash, openedAt: p.openedAt ? toDay(p.openedAt) : null,
+      id: p.id, name: p.name, type: p.type, description: p.description, currency: p.currency, color: p.color, cash: p.cash, feeRate: p.feeRate, openedAt: p.openedAt ? toDay(p.openedAt) : null,
       assuranceVie: av ? { assureur: av.assureur, dateOuverture: toDay(av.dateOuverture), versementsTotal: av.versementsTotal, valeurRachat: av.valeurRachat, tauxRendement: av.tauxRendement, typeFond: av.typeFond, fraisGestion: av.fraisGestion } : null,
       /** Contrat suivi par sa valeur globale, sans compter ses lignes ni ses espèces. */
       whole: useAv, holdings: items, operations, value, cost, gain: round2(value - cost), gainPercent: cost > 0 ? value / cost - 1 : 0,
@@ -129,7 +130,7 @@ const CLASS_OF: Record<string, string> = { stock: "Actions et fonds", etf: "Acti
 export async function getNetWorth() {
   const now = today(), until = soon();
   // Cours passés demandés tout de suite, en même temps que ceux du jour.
-  void prisma.holding.findMany({ where: { manualPrice: null }, distinct: ["symbol"], select: { symbol: true } }).then((list) => list.forEach((h) => void getHistory(h.symbol, "max", until)), () => {});
+  void prisma.holding.findMany({ where: { manualPrice: null }, distinct: ["symbol"], select: { symbol: true } }).then((list) => list.forEach((h) => void getHistory(h.symbol, "10y", until)), () => {});
   const [investments, accounts, loans, estates, assets] = await Promise.all([getInvestments(until), listAccounts(), listLoans(), listRealEstate(), listAssets()]);
   const rates = await getRates(accounts.map((a) => a.currency), until);
   const missingRates = [...new Set([...investments.missingRates, ...accounts.filter((a) => a.balance && rates[a.currency] === undefined).map((a) => a.currency)])];
@@ -189,8 +190,8 @@ async function getHistoryPoints(now: Day, inv: InvestmentsDto, accounts: Account
   const past = new Map<string, Record<Month, number>>();
   if (months.length > 1) await Promise.all([...new Set([...holdings.filter((h) => h.source !== "manual").map((h) => h.symbol), ...[...sold.values()].filter((l) => l.every((o) => o.manualPrice === null)).map((l) => l[0].symbol)])].map(async (s) => {
     const byMonth: Record<Month, number> = {};
-    for (const p of await getHistory(s, "max", until)) byMonth[monthOf(p.date)] = p.close;
-    past.set(s, byMonth);
+    for (const p of await getHistory(s, "10y", until)) byMonth[monthOf(p.date)] = p.close;
+    past.set(s, carryForward(byMonth, months));
   }));
   // Une photo fait foi si elle date de la fin du mois et si rien d'antérieur n'a été ajouté depuis.
   const entries = [...txs.map((t) => ({ on: t.date, at: t.createdAt })), ...operations.map((o) => ({ on: o.date, at: o.createdAt })), ...estates.map((e) => ({ on: toDay(e.purchaseDate), at: e.createdAt })), ...assets.map((a) => ({ on: a.purchaseDate, at: a.createdAt })), ...loans.map((l) => ({ on: l.releasedOn, at: l.createdAt })), ...added.map((a) => ({ on: "", at: a.createdAt }))];

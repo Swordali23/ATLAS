@@ -171,6 +171,7 @@ model Portfolio {
   currency     String                  @default("EUR")
   color        String                  @default("#10b981")
   cash         Float                   @default(0) // espèces non investies
+  feeRate      Float? // frais annuels de l'enveloppe, en %
   openedAt     DateTime?
   isArchived   Boolean                 @default(false)
   createdAt    DateTime                @default(now())
@@ -206,6 +207,8 @@ model Holding {
   currency     String       @default("EUR")
   assetType    String // "stock" | "etf" | "crypto" | "bond" | "other"
   manualPrice  Float? // actif non coté : cours saisi à la main
+  feeRate      Float? // frais annuels du fonds, en %
+  sector       String? // secteur de la société, tel que le nomme Yahoo Finance
   lastPrice    Float? // dernier cours connu, si le marché est injoignable
   lastCurrency String?
   lastPriceAt  DateTime?

@@ -1,5 +1,5 @@
 import "server-only";
-import { toDay, type Day } from "@/lib/dates";
+import { daysIn, toDay, type Day } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 
 export interface Quote { price: number; currency: string; changePercent: number | null; name: string | null; high52w: number | null; low52w: number | null; at: string }
@@ -142,7 +142,7 @@ export async function getRates(currencies: string[], until = soon()): Promise<Re
   return rates;
 }
 
-export const RANGES = { "1mo": "1d", "3mo": "1d", "6mo": "1d", "1y": "1d", "5y": "1wk", max: "1mo" } as const;
+export const RANGES = { "1mo": "1d", "3mo": "1d", "6mo": "1d", "1y": "1d", "5y": "1wk", "10y": "1mo", max: "1mo" } as const;
 export type Range = keyof typeof RANGES;
 
 export async function getHistory(symbol: string, range: Range, until?: number): Promise<{ date: Day; close: number }[]> {
@@ -151,10 +151,9 @@ export async function getHistory(symbol: string, range: Range, until?: number): 
     const r = await chart(s, `interval=${RANGES[range]}&range=${range}`);
     if (!r?.timestamp) return null;
     const currency = String(r.meta?.currency ?? "EUR");
-    // Yahoo date une séance à l'ouverture, heure de la place : minuit à Paris est la veille en UTC.
-    const offset = num(r.meta?.gmtoffset) ?? 0;
+    const days = daysIn(String(r.meta?.exchangeTimezoneName ?? "UTC"), r.timestamp);
     const closes = r.indicators?.quote?.[0]?.close ?? [];
-    return r.timestamp.flatMap((t, i) => { const c = num(closes[i]); return c === null ? [] : [{ date: toDay(new Date((t + offset) * 1000)), close: unit(c, currency).price }]; });
+    return days.flatMap((date, i) => { const c = num(closes[i]); return c === null ? [] : [{ date, close: unit(c, currency).price }]; });
   }, until)) ?? [];
 }
 
@@ -170,6 +169,15 @@ export async function getDividends(symbol: string): Promise<{ currency: string; 
       items: Object.values(r.events?.dividends ?? {}).map((d) => ({ date: toDay(new Date(d.date * 1000)), amount: unit(d.amount, raw).price })).sort((a, b) => a.date.localeCompare(b.date)),
     };
   });
+}
+
+/** Secteur d'une société ; "" si Yahoo n'en donne pas. Ne demande que le symbole. */
+export async function getSector(symbol: string, until?: number): Promise<string | null> {
+  const s = symbol.toUpperCase();
+  return cached(`sector:${s}`, 24 * 3_600_000, async () => {
+    const data = (await getJson(`${YAHOO}/v1/finance/search?q=${encodeURIComponent(s)}&quotesCount=5&newsCount=0`)) as { quotes?: Record<string, string>[] } | null;
+    return data ? data.quotes?.find((x) => x.symbol === s)?.sector ?? "" : null;
+  }, until);
 }
 
 export interface SearchResult { symbol: string; name: string; type: "stock" | "etf" | "crypto" | "other"; exchange: string }

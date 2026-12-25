@@ -12,10 +12,11 @@ import { AmountInput, Field, fromNumber, toNumber } from "@/components/ui/fields
 import { save, useApi } from "@/lib/client";
 import type { advice, ScorePart } from "@/lib/analysis";
 import { formatPercent, formatShare, sum } from "@/lib/money";
+import { FUNDS, UNKNOWN } from "@/lib/sectors";
 import { cn } from "@/lib/utils";
 
 interface Analysis {
-  classes: Record<string, number>; target: Record<string, number> | null; regions: { name: string; value: number; share: number }[]; score: number; parts: ScorePart[];
+  classes: Record<string, number>; target: Record<string, number> | null; regions: { name: string; value: number; share: number }[]; sectors: { name: string; value: number; share: number }[]; score: number; parts: ScorePart[];
   performance: { symbol: string; name: string; gain: number; percent: number }[]; advice: ReturnType<typeof advice>; count: number;
 }
 const CLASSES = ["Liquidités", "Actions et fonds", "Obligations", "Assurance vie", "Crypto", "Immobilier", "Autres placements", "Autres biens"];
@@ -41,6 +42,7 @@ export function AnalysisView() {
       </div>
       {a.count > 0 && <div className="grid items-start gap-5 lg:grid-cols-2">
         <Card className="pb-5"><CardHeader title="Zones géographiques" hint="Un fonds compte pour ce qu’il contient, d’après son nom." /><ul className="space-y-3.5 px-5 pt-4">{a.regions.map((r) => <li key={r.name}><p className="flex justify-between"><span>{r.name}</span><span className="num font-semibold">{formatShare(r.share)}</span></p><Meter className="mt-1.5 h-2" label={r.name} value={r.share} max={1} /></li>)}</ul></Card>
+        {a.sectors.some((s) => s.name !== FUNDS && s.name !== UNKNOWN) && <Card className="pb-5"><CardHeader title="Secteurs" hint="Vos actions selon l’activité de l’entreprise. Un fonds en couvre plusieurs." /><ul className="space-y-3.5 px-5 pt-4">{a.sectors.map((r) => <li key={r.name}><p className="flex justify-between"><span>{r.name}</span><span className="num font-semibold">{formatShare(r.share)}</span></p><Meter className="mt-1.5 h-2" label={r.name} value={r.share} max={1} /></li>)}</ul></Card>}
         <Performance list={a.performance} /></div>}
       {edit && <TargetDialog target={a.target} onOpenChange={setEdit} />}
     </>
