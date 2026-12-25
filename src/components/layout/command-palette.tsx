@@ -2,7 +2,7 @@
 
 import * as D from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
-import { Download, FileUp, Plus, Search, Wallet } from "lucide-react";
+import { ArrowRight, Download, FileUp, Plus, Search, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { useCategories } from "@/components/category-picker";
@@ -10,12 +10,12 @@ import { IconTile } from "@/components/icon";
 import { Money } from "@/components/privacy";
 import { useApi } from "@/lib/client";
 import { formatDay } from "@/lib/dates";
-import { normalize } from "@/lib/text";
+import { normalize, plural } from "@/lib/text";
 import { categoryKind } from "@/lib/report";
 import type { TxDto } from "@/lib/server/queries";
 import { NAV, useTxEditor } from "./shell";
 
-interface Results { transactions: TxDto[]; holdings: { id: string; name: string; symbol: string; portfolio: string; portfolioId: string }[]; accounts: { id: string; name: string; balance: number; currency: string }[]; categories: { id: string; name: string; kind: string; icon: string; color: string }[] }
+interface Results { transactions: TxDto[]; found: number; holdings: { id: string; name: string; symbol: string; portfolio: string; portfolioId: string }[]; accounts: { id: string; name: string; balance: number; currency: string }[]; categories: { id: string; name: string; kind: string; icon: string; color: string }[] }
 
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const [q, setQ] = React.useState("");
@@ -46,7 +46,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           <Command.List className="max-h-[60vh] overflow-y-auto p-2">
             <Command.Empty className="px-3 py-8 text-center text-muted">{isLoading || q.trim() !== query ? "Recherche…" : <>Aucun résultat pour « {q} ».</>}</Command.Empty>
             {r && r.transactions.length > 0 && <Command.Group heading="Opérations" className={group}>{r.transactions.map((t) => { const c = find(t.category, categoryKind(t)); return (
-              <Command.Item key={t.id} value={`t${t.id}`} onSelect={go(() => edit(t))} className={item}><IconTile size="sm" icon={c?.icon ?? "arrow-left-right"} color={c?.color ?? "gray"} /><span className="min-w-0 flex-1 truncate">{t.description}<span className="block text-sm text-muted">{formatDay(t.date)}</span></span><Money value={t.type === "expense" ? -t.amount : t.amount} sign={t.type !== "transfer"} currency={t.account.currency} /></Command.Item>); })}</Command.Group>}
+              <Command.Item key={t.id} value={`t${t.id}`} onSelect={go(() => edit(t))} className={item}><IconTile size="sm" icon={c?.icon ?? "arrow-left-right"} color={c?.color ?? "gray"} /><span className="min-w-0 flex-1 truncate">{t.description}<span className="block text-sm text-muted">{formatDay(t.date)}</span></span><Money value={t.type === "expense" ? -t.amount : t.amount} sign={t.type !== "transfer"} currency={t.account.currency} /></Command.Item>); })}
+              {r.found > r.transactions.length && <Command.Item value="toutes" onSelect={go(() => router.push(`/transactions?q=${encodeURIComponent(query)}`))} className={item}><ArrowRight />Voir les {plural(r.found, "opération")}</Command.Item>}</Command.Group>}
             {r && r.categories.length > 0 && <Command.Group heading="Catégories" className={group}>{r.categories.map((c) => <Command.Item key={c.id} value={`c${c.id}`} onSelect={go(() => router.push(`/transactions?categorie=${encodeURIComponent(c.name)}&type=${c.kind}`))} className={item}><IconTile size="sm" icon={c.icon} color={c.color} />{c.name}</Command.Item>)}</Command.Group>}
             {r && r.holdings.length > 0 && <Command.Group heading="Placements" className={group}>{r.holdings.map((h) => <Command.Item key={h.id} value={`h${h.id}`} onSelect={go(() => router.push(`/investissements?titre=${h.id}`))} className={item}><span className="flex-1 truncate">{h.name}</span><span className="text-sm text-muted">{h.symbol}, {h.portfolio}</span></Command.Item>)}</Command.Group>}
             {r && r.accounts.length > 0 && <Command.Group heading="Comptes" className={group}>{r.accounts.map((a) => <Command.Item key={a.id} value={`a${a.id}`} onSelect={go(() => router.push(`/transactions?compte=${a.id}`))} className={item}><Wallet /><span className="flex-1 truncate">{a.name}</span><Money value={a.balance} currency={a.currency} /></Command.Item>)}</Command.Group>}
