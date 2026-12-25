@@ -71,9 +71,9 @@ export function lifeInsurance({ openedAt, paid, value, today, couple = false }: 
   const mature = months >= 96;
   const gain = round2(value - paid);
   const allowance = mature ? (couple ? 9200 : 4600) : 0;
-  const taxable = Math.max(0, gain - allowance);
   const social = Math.max(0, gain) * 0.172;
-  // Après 8 ans : 7,5 % jusqu'à 150 000 € versés. Avant : 12,8 %.
-  const income = taxable * (mature ? (paid <= 150_000 ? 0.075 : 0.128) : 0.128);
+  // Après 8 ans : 7,5 % sur les gains des 150 000 premiers euros versés, 12,8 % sur le reste. L'abattement se déduit d'abord des premiers.
+  const low = mature ? Math.max(0, gain) * Math.min(1, paid > 0 ? 150_000 / paid : 1) : 0, high = Math.max(0, gain) - low;
+  const income = Math.max(0, low - allowance) * 0.075 + Math.max(0, high - Math.max(0, allowance - low)) * 0.128;
   return { months, years: Math.floor(months / 12), mature, gain, allowance, tax: round2(social + income) };
 }
