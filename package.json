@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "start": "node scripts/start.mjs",
-    "dev": "node scripts/prepare.mjs && next dev -H 127.0.0.1",
-    "build": "prisma generate && next build",
+    "dev": "node scripts/prepare.mjs && node scripts/next.mjs dev -H 127.0.0.1",
+    "build": "prisma generate && node scripts/next.mjs build",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/check-no-data.mjs && vitest run",

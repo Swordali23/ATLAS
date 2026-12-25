@@ -45,3 +45,5 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
 export const FALLBACK_CATEGORY = "Autre";
 export const SAVINGS_CATEGORY = "Épargne";
 export const TRANSFER_CATEGORY = "Virement interne";
+/** Atlas s'appuie sur elles pour ne pas compter l'argent déplacé : on peut les renommer, pas les supprimer. */
+export const isBuiltIn = (c: { name: string; slug: string | null }) => c.name === FALLBACK_CATEGORY || c.slug === SAVINGS_CATEGORY || c.slug === TRANSFER_CATEGORY;

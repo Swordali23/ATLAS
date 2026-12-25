@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { AmountInput, Field, Input, Select, toNumber } from "@/components/ui/fields";
 import { errorMessage, save } from "@/lib/client";
 import { COLOR_LABELS, COLORS, cssColor } from "@/lib/palette";
+import { isBuiltIn } from "@/lib/categories";
 import type { Month } from "@/lib/dates";
 import { plural } from "@/lib/text";
 import type { CategoryDto } from "@/lib/server/queries";
@@ -40,6 +41,7 @@ function Form({ onOpenChange, category, kind, month }: { onOpenChange: (v: boole
   const [amount, setAmount] = React.useState("");
   const [removing, setRemoving] = React.useState(false);
   const fixed = category?.name === "Autre";
+  const known = all.find((c) => c.id === category?.id);
   const submit = async () => {
     if (!name.trim()) throw new Error("Donnez un nom à la catégorie.");
     const budget = toNumber(amount);
@@ -49,9 +51,9 @@ function Form({ onOpenChange, category, kind, month }: { onOpenChange: (v: boole
     if (!category && budget && month) await save("PUT", "/api/budget", { month, items: [{ categoryId: saved.id, amount: budget }] });
     toast.success(category ? "Catégorie modifiée" : `Catégorie « ${saved.name} » créée`);
   };
-  if (removing && category) return <RemoveCategory category={category} kind={kind} onClose={(done) => (done ? onOpenChange(false) : setRemoving(false))} count={all.find((c) => c.id === category.id)?.count ?? 0} />;
+  if (removing && category) return <RemoveCategory category={category} kind={kind} onClose={(done) => (done ? onOpenChange(false) : setRemoving(false))} count={known?.count ?? 0} />;
   return (
-    <FormDialog open onOpenChange={onOpenChange} title={category ? "Modifier la catégorie" : kind === "expense" ? "Nouvelle catégorie" : "Nouvelle catégorie de revenu"} submitLabel={category ? "Enregistrer" : "Créer la catégorie"} onSubmit={submit} onDelete={category && !fixed ? () => setRemoving(true) : undefined}>
+    <FormDialog open onOpenChange={onOpenChange} title={category ? "Modifier la catégorie" : kind === "expense" ? "Nouvelle catégorie" : "Nouvelle catégorie de revenu"} submitLabel={category ? "Enregistrer" : "Créer la catégorie"} onSubmit={submit} onDelete={known && !isBuiltIn(known) ? () => setRemoving(true) : undefined}>
       <div className="flex items-end gap-3"><IconTile icon={icon} color={color} size="lg" /><Field label="Nom" className="flex-1"><Input autoFocus={!category} value={name} disabled={fixed} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder={kind === "expense" ? "Nourriture, voyages, mariage…" : "Pourboires, bourse, aide familiale…"} /></Field></div>
       {!category && kind === "expense" && month && <Field label="Budget par mois" optional><AmountInput value={amount} onValue={setAmount} placeholder="0" /></Field>}
       <IconColorPicker {...{ icon, color }} onIcon={setIcon} onColor={setColor} />
@@ -61,14 +63,17 @@ function Form({ onOpenChange, category, kind, month }: { onOpenChange: (v: boole
   );
 }
 
-function RemoveCategory({ category, kind, count, onClose }: { category: { id: string; name: string }; kind: "expense" | "income"; count: number; onClose: (done: boolean) => void }) {
+function RemoveCategory({ category, kind, count, onClose }: { category: { id: string; name: string; isNeutral: boolean }; kind: "expense" | "income"; count: number; onClose: (done: boolean) => void }) {
   const { of } = useCategories();
-  const [target, setTarget] = React.useState("Autre");
+  const others = of(kind).filter((c) => c.id !== category.id);
+  const [target, setTarget] = React.useState((category.isNeutral && others.find((c) => c.isNeutral)?.name) || "Autre");
+  // Changer de camp change les totaux des mois passés : le dire avant.
+  const counted = !!others.find((c) => c.name === target)?.isNeutral === category.isNeutral ? "" : category.isNeutral ? ` Attention : ces montants compteront alors comme des ${kind === "expense" ? "dépenses" : "revenus"}.` : ` Attention : ces montants ne compteront plus comme des ${kind === "expense" ? "dépenses" : "revenus"}.`;
   const [pending, setPending] = React.useState(false);
   const run = async () => { setPending(true); try { await save("DELETE", `/api/categories/${category.id}?moveTo=${encodeURIComponent(target)}`); toast.success(`Catégorie « ${category.name} » supprimée`); onClose(true); } catch (e) { toast.error(errorMessage(e)); setPending(false); } };
   return (
     <Dialog open onOpenChange={() => onClose(false)} title={`Supprimer « ${category.name} » ?`} className="sm:max-w-md">
-      <DialogBody>{count > 0 ? <Field label={`Où ranger ${count < 2 ? "son opération" : `ses ${plural(count, "opération")}`} ?`} hint="Son budget, s’il y en a un, sera supprimé."><Select value={target} onChange={setTarget} options={of(kind).filter((c) => c.id !== category.id).map((c) => ({ value: c.name, label: c.name }))} /></Field> : <p className="text-muted">Aucune opération n’utilise cette catégorie. Son budget sera supprimé.</p>}</DialogBody>
+      <DialogBody>{count > 0 ? <Field label={`Où ranger ${count < 2 ? "son opération" : `ses ${plural(count, "opération")}`} ?`} hint={`Son budget, s’il y en a un, sera supprimé.${counted}`}><Select value={target} onChange={setTarget} options={others.map((c) => ({ value: c.name, label: c.name }))} /></Field> : <p className="text-muted">Aucune opération n’utilise cette catégorie. Son budget sera supprimé.</p>}</DialogBody>
       <DialogFooter><Button variant="secondary" onClick={() => onClose(false)}>Annuler</Button><Button variant="danger" pending={pending} onClick={run}>Supprimer</Button></DialogFooter>
     </Dialog>
   );

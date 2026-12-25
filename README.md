@@ -53,7 +53,7 @@ Raccourcis : `Ctrl K` pour tout chercher, `N` pour saisir une opération.
 
 - Elles sont dans `prisma/dev.db`, sur votre ordinateur. Aucun compte, aucun serveur.
 - Atlas refuse les connexions venant d'une autre machine.
-- Seuls les symboles de vos placements (« AI.PA ») et ce que vous tapez pour chercher un titre sont envoyés à Yahoo Finance et CoinGecko, pour obtenir les cours. Jamais vos montants ni vos quantités.
+- Seuls les symboles de vos placements (« AI.PA ») et ce que vous tapez pour chercher un titre sont envoyés à Yahoo Finance et CoinGecko, pour obtenir les cours. Jamais vos montants ni vos quantités. Aucune statistique d’utilisation n’est envoyée.
 - Une copie de la base est faite à chaque lancement dans `backups/` (les 30 dernières). **Réglages → Vos données** permet de sauvegarder, restaurer, revenir à une de ces copies ou tout effacer.
 - Pour changer d'ordinateur : sauvegardez, puis restaurez sur le nouveau.
 

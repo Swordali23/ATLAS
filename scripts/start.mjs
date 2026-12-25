@@ -79,7 +79,7 @@ if (!isSame(depsMark, deps)) {
 const { prepare } = await import("./prepare.mjs");
 prepare();
 
-const next = join(root, "node_modules", "next", "dist", "bin", "next");
+const next = join(root, "scripts", "next.mjs");
 const code = hash(["src", "public", "prisma/schema.prisma", "next.config.ts", "package-lock.json", "postcss.config.mjs"]);
 const codeMark = join(root, ".next", "atlas-build");
 if (!isSame(codeMark, code)) {
